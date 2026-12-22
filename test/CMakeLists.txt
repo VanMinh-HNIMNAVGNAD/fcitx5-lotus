@@ -135,6 +135,17 @@ add_lotus_unit_test(lotus_key_processor key_processor lotus-key-processor-test.c
 add_lotus_unit_test(lotus_golden_smoke golden_smoke lotus-golden-smoke.cpp "unit;lotus;golden")
 add_lotus_unit_test(numeric_macro_case_preservation numeric_macro_case numeric-macro-case-preservation.cpp "unit;macro")
 
+add_executable(bilingual bilingual.cpp)
+target_link_libraries(bilingual PRIVATE Lotus::Engine)
+target_compile_definitions(bilingual PRIVATE LOTUS_TEST_GOLDEN_DIR="${PROJECT_SOURCE_DIR}/test/golden")
+foreach(split development evaluation)
+    foreach(method Telex VNI)
+        add_test(NAME bilingual_${split}_${method} COMMAND bilingual
+            ${CMAKE_CURRENT_SOURCE_DIR}/bilingual/${split}.tsv ${method} ${PROJECT_SOURCE_DIR}/data/dictionaries/vietnamese.cm.dict)
+        set_tests_properties(bilingual_${split}_${method} PROPERTIES LABELS "unit;lotus;bilingual" TIMEOUT 20)
+    endforeach()
+endforeach()
+
 add_lotus_headless_test(TARGET preedit_lifecycle SOURCES preedit-lifecycle.cpp LABELS "integration;preedit")
 add_lotus_headless_test(TARGET preedit_smoke_server SOURCES preedit-smoke-server.cpp LABELS "integration;preedit")
 add_lotus_headless_test(TARGET app_rule_reset SOURCES app-rule-reset.cpp LABELS "integration;apprule")
@@ -161,9 +172,15 @@ add_lotus_headless_test(
     LABELS "integration;smooth;ibus"
     USES_KB_SOCKET
 )
+add_lotus_headless_test(TARGET log_privacy SOURCES log-privacy.cpp LABELS "integration;logging")
 add_lotus_headless_test(TARGET dict_reload SOURCES dict-reload.cpp LABELS "integration;dictionary")
 add_lotus_headless_test(TARGET config_enum_names SOURCES config-enum-names.cpp LABELS "unit;config")
 if(BUILD_UINPUT)
+    add_executable(server_key_schedule server-key-schedule.cpp)
+    target_include_directories(server_key_schedule PRIVATE ${PROJECT_SOURCE_DIR}/server ${PROJECT_SOURCE_DIR}/common)
+    add_test(NAME server_key_schedule COMMAND server_key_schedule)
+    set_tests_properties(server_key_schedule PROPERTIES LABELS "unit;server" TIMEOUT 20)
+
     pkg_check_modules(LIBEVDEV REQUIRED IMPORTED_TARGET libevdev)
     add_lotus_headless_test(
         TARGET uinput_device
@@ -245,6 +262,7 @@ if(BUILD_QML_SETTING)
         qml-settings-test.cpp
         ${PROJECT_SOURCE_DIR}/settings-gui/lotus_settings.qrc
         ${PROJECT_SOURCE_DIR}/settings-gui/cpp/settings_backend.cpp
+        ${PROJECT_SOURCE_DIR}/settings-gui/cpp/typing_preview.cpp
         ${PROJECT_SOURCE_DIR}/settings-gui/cpp/dbus_client.cpp
         ${PROJECT_SOURCE_DIR}/settings-gui/cpp/theme_bridge.cpp
         ${PROJECT_SOURCE_DIR}/settings-gui/cpp/i18n_bridge.cpp

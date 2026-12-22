@@ -12,6 +12,7 @@ set(LOTUS_SETTINGS_SOURCES
     cpp/dbus_client.cpp
     cpp/settings_backend.h
     cpp/settings_backend.cpp
+    cpp/typing_preview.cpp
     lotus_settings.qrc
 )
 

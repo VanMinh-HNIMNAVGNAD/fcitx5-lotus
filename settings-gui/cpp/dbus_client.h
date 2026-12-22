@@ -22,6 +22,13 @@ class LotusDBusClient {
         bool         ok = false;
         QVariantMap  values;
         QVariantList metadata;
+        QString      error;
+    };
+
+    struct ListData {
+        bool         ok = false;
+        QVariantList items;
+        QString      error;
     };
 
     LotusDBusClient();
@@ -32,7 +39,7 @@ class LotusDBusClient {
     ConfigData         getConfig();
     bool               setConfig(const QVariantMap& values);
     bool               saveValues(const QVariantMap& updates);
-    QVariantList       getSubConfigList(const QString& subPath, const QString& rootKey);
+    ListData           getSubConfigList(const QString& subPath, const QString& rootKey);
     bool               setSubConfigList(const QString& subPath, const QString& rootKey, const QVariantList& items);
 
   private:

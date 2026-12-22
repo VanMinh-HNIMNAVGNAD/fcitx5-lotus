@@ -442,9 +442,8 @@ namespace fcitx {
         /**
          * @brief Replaces the last character, either through surrounding text or through uinput.
          * @param diff pairs of deleted part and added part
-         * @param logMsg Message to log once the replacement is issued.
          */
-        void commitOrReplace(DiffPart diffPart, const std::string& logMsg);
+        void commitOrReplace(DiffPart diffPart);
 
         /**
          * @brief Forwards special keys (cursor move, Tab, Escape, modifiers) and reports

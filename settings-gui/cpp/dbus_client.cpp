@@ -189,6 +189,7 @@ void LotusDBusClient::markDisconnectedIfServiceLost(const QDBusError& err) {
 
 LotusDBusClient::ConfigData LotusDBusClient::fetchRawConfig(const QString& uri) {
     ConfigData result;
+    result.error = QStringLiteral("Not connected");
     if (!isConnected()) {
         return result;
     }
@@ -196,15 +197,22 @@ LotusDBusClient::ConfigData LotusDBusClient::fetchRawConfig(const QString& uri) 
     const QDBusMessage reply = iface_->call(QStringLiteral("GetConfig"), uri);
     if (reply.type() == QDBusMessage::ErrorMessage) {
         const QDBusError err(reply);
-        qWarning() << "Fcitx5 GetConfig error for" << uri << ":" << err.message();
+        result.error = err.name();
+        qWarning() << "Fcitx5 GetConfig error for" << uri << ":" << err.name();
         markDisconnectedIfServiceLost(err);
         return result;
     }
+    result.error = QStringLiteral("Invalid GetConfig reply");
     if (reply.type() != QDBusMessage::ReplyMessage || reply.arguments().isEmpty()) {
         return result;
     }
 
-    result.values = unwrapDbusValue(reply.arguments().at(0)).toMap();
+    const QVariant values = unwrapDbusValue(reply.arguments().at(0));
+    if (values.metaType() != QMetaType::fromType<QVariantMap>()) {
+        return result;
+    }
+    result.values = values.toMap();
+    result.error.clear();
     if (reply.arguments().size() >= 2) {
         result.metadata = unwrapDbusValue(reply.arguments().at(1)).toList();
     }
@@ -222,7 +230,7 @@ bool LotusDBusClient::sendRawConfig(const QString& uri, const QVariantMap& paylo
     const QDBusMessage reply = iface_->call(QStringLiteral("SetConfig"), uri, QVariant::fromValue(wrapped));
     if (reply.type() == QDBusMessage::ErrorMessage) {
         const QDBusError err(reply);
-        qWarning() << "Fcitx5 SetConfig error for" << uri << ":" << err.message();
+        qWarning() << "Fcitx5 SetConfig error for" << uri << ":" << err.name();
         markDisconnectedIfServiceLost(err);
         return false;
     }
@@ -248,40 +256,40 @@ bool LotusDBusClient::saveValues(const QVariantMap& updates) {
     return setConfig(current.values);
 }
 
-QVariantList LotusDBusClient::getSubConfigList(const QString& subPath, const QString& rootKey) {
+LotusDBusClient::ListData LotusDBusClient::getSubConfigList(const QString& subPath, const QString& rootKey) {
     const ConfigData data = fetchRawConfig(kAddonConfig + QLatin1Char('/') + subPath);
     if (!data.ok) {
-        return {};
+        return {false, {}, data.error};
     }
-
-    const QVariant rootVal = data.values.value(rootKey);
-    if (rootVal.metaType() == QMetaType::fromType<QVariantList>()) {
-        return rootVal.toList();
+    // Fcitx may omit the root key for an empty subconfiguration.
+    if (data.values.isEmpty()) {
+        return {true, {}, {}};
     }
-    if (rootVal.metaType() == QMetaType::fromType<QVariantMap>()) {
-        const QVariantMap dict = rootVal.toMap();
-        QStringList       keys = dict.keys();
-        std::ranges::sort(keys, [](const QString& a, const QString& b) {
-            bool      okA = false;
-            bool      okB = false;
-            const int nA  = a.toInt(&okA);
-            const int nB  = b.toInt(&okB);
-            if (okA != okB) {
-                return okA;
-            }
-            if (okA) {
-                return nA < nB;
-            }
-            return a < b;
-        });
-        QVariantList out;
-        out.reserve(keys.size());
-        for (const QString& k : std::as_const(keys)) {
-            out.append(dict.value(k));
+    const QVariant root = data.values.value(rootKey);
+    QVariantList   items;
+    // Empty RawConfig leaves can also arrive as an empty string.
+    if (root.metaType() == QMetaType::fromType<QString>() && root.toString().isEmpty()) {
+        return {true, {}, {}};
+    }
+    if (root.metaType() == QMetaType::fromType<QVariantList>()) {
+        items = root.toList();
+    } else if (root.metaType() == QMetaType::fromType<QVariantMap>()) {
+        const QVariantMap indexed = root.toMap();
+        for (qsizetype i = 0; i < indexed.size(); ++i) {
+            items.append(indexed.value(QString::number(i)));
         }
-        return out;
+    } else {
+        return {false, {}, QStringLiteral("Invalid list")};
     }
-    return {};
+    for (const QVariant& item : std::as_const(items)) {
+        const auto fields = item.toMap();
+        const bool rule   = rootKey == QLatin1String("Rules");
+        if (fields.value(rule ? QStringLiteral("App") : QStringLiteral("Key")).toString().trimmed().isEmpty() ||
+            !fields.contains(rule ? QStringLiteral("Mode") : QStringLiteral("Value"))) {
+            return {false, {}, QStringLiteral("Invalid list entry")};
+        }
+    }
+    return {true, items, {}};
 }
 
 bool LotusDBusClient::setSubConfigList(const QString& subPath, const QString& rootKey, const QVariantList& items) {

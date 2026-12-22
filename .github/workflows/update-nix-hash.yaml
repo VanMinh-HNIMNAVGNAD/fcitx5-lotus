@@ -63,6 +63,9 @@ jobs:
 
           rm update-shim.nix
 
+      - name: Check stable package version
+        run: python3 packaging/check-versions.py --nix
+
       - name: Build to verify
         run: nix build -L --no-link .#packages.x86_64-linux.fcitx5-lotus
 

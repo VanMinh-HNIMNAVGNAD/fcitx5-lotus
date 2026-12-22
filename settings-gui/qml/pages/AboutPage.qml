@@ -288,7 +288,7 @@ Item {
                     LC.SettingRow {
                         Layout.fillWidth: true
                         title: I18n.tr("Export Debug Information")
-                        subtitle: I18n.tr("Save system details, Lotus config, uinput logs, and fcitx5-diagnose output")
+                        subtitle: I18n.tr("Save system details, selected Lotus settings and uinput service status")
 
                         DW.DButton {
                             text: I18n.tr("Export…")

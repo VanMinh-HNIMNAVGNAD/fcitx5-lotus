@@ -1047,10 +1047,9 @@ msgstr "Lưu các thành phần đã chọn vào tệp sao lưu JSON"
 
 #: settings-gui/qml/pages/AboutPage.qml:291
 msgid ""
-"Save system details, Lotus config, uinput logs, and fcitx5-diagnose output"
+"Save system details, selected Lotus settings and uinput service status"
 msgstr ""
-"Lưu thông tin hệ thống, cấu hình Lotus, nhật ký uinput và đầu ra fcitx5-"
-"diagnose"
+"Lưu thông tin hệ thống, một số thiết lập Lotus và trạng thái dịch vụ uinput"
 
 #: settings-gui/qml/pages/ApplicationsPage.qml:205
 msgid "Search applications..."
@@ -1319,3 +1318,30 @@ msgstr "ví dụ: khongdau"
 #: settings-gui/qml/dialogs/MacroEditDialog.qml:72
 msgid "e.g. vn, branch, cnow"
 msgstr "ví dụ: vn, branch, cnow"
+
+msgid "Unsaved changes will be replaced in %1."
+msgstr "Các thay đổi chưa lưu ở %1 sẽ bị ghi đè."
+
+msgid "Saved: %1. Failed: %2. Not attempted: %3."
+msgstr "Đã lưu: %1. Lỗi: %2. Chưa thực hiện: %3."
+
+msgid "Dictionary saved. Apply again to reload it in Fcitx5."
+msgstr "Đã lưu từ điển. Bấm Áp dụng lần nữa để Fcitx5 nạp lại."
+
+msgid "Cannot read %1 (%2)"
+msgstr "Không thể đọc %1 (%2)"
+
+msgid "Typing test"
+msgstr "Thử gõ"
+
+msgid "Preview the typing algorithm with your current settings. No keys are sent to other applications."
+msgstr "Thử thuật toán gõ với các thiết lập đang chỉnh sửa. Lotus không gửi phím sang ứng dụng khác."
+
+msgid "Enter raw keys or paste a sample"
+msgstr "Nhập phím gốc hoặc dán chuỗi mẫu"
+
+msgid "Composing"
+msgstr "Đang ghép"
+
+msgid "Committed"
+msgstr "Đã chốt"

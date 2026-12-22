@@ -9,6 +9,7 @@
 
 #include "lotus-abstract-socket.h"
 #include "lotus-server.h"
+#include "lotus-key-schedule.h"
 #include "lotus-server-socket.h"
 #include "lotus-logger.h"
 #include "common-executable-path.h"
@@ -263,11 +264,7 @@ int main(int argc, char* argv[]) {
 
     FdGuard               addonFd;
     FdGuard               kbClientFd;
-    size_t                pendingBackspaces = 0;
-    bool                  pendingAnchor     = false; ///< anchor key still to be injected after the backspace burst
-
-    uint32_t              currentPostDelay = 0; ///< stores postDelay from KbMsg
-    uint32_t              currentInterval  = 5; ///< ms between injected keys within one request
+    KeySchedule           schedule;
 
     struct sigaction      sa{};
     sa.sa_handler = signalHandler;
@@ -280,31 +277,13 @@ int main(int argc, char* argv[]) {
 
     while (g_running.load(std::memory_order_acquire)) {
 
-        int pollTimeout = -1;
-        if (pendingBackspaces > 0 || pendingAnchor) {
-            pollTimeout = static_cast<int>(currentInterval);
-        }
-
-        int ret = poll(fds.data(), fds.size(), pollTimeout);
+        const int ret = poll(fds.data(), fds.size(), schedule.timeout(KeySchedule::Clock::now()));
 
         if (ret < 0) {
             if (errno == EINTR) {
                 continue;
             }
             break;
-        }
-
-        if (ret == 0) {
-            if (pendingBackspaces > 0) {
-                uinput.sendTap(KEY_BACKSPACE);
-                --pendingBackspaces;
-            } else if (pendingAnchor) {
-                if (currentPostDelay > 0) {
-                    std::this_thread::sleep_for(std::chrono::milliseconds(currentPostDelay));
-                }
-                uinput.sendTap(KEY_PAUSE);
-                pendingAnchor = false;
-            }
         }
 
         const int dispatchRc = libinput_dispatch(li_ctx.getLi());
@@ -321,41 +300,43 @@ int main(int argc, char* argv[]) {
 
                 if (peer.has_value()) {
                     LotusLogger::instance().info("Fcitx5 connected to keyboard socket (PID: " + std::to_string(*peer) + ")");
-                    kbClientFd             = std::move(candidate);
-                    fds[kKbClientIndex].fd = kbClientFd.get();
+                    schedule.cancel();
+                    fds[kKbClientIndex].revents = 0;
+                    kbClientFd                  = std::move(candidate);
+                    fds[kKbClientIndex].fd      = kbClientFd.get();
                 }
             }
         }
 
-        // handle connect from addon
-        if (fds[kKbClientIndex].fd >= 0 &&
-            (static_cast<unsigned>(fds[kKbClientIndex].revents) & (static_cast<unsigned>(POLLIN) | static_cast<unsigned>(POLLHUP) | static_cast<unsigned>(POLLERR))) != 0) {
-            KbMsg   msg{};
-            ssize_t n = recv(fds[kKbClientIndex].fd, &msg, sizeof(msg), 0);
+        // Drain queued commands first, including a Cancel that raced the deadline.
+        auto& client = fds[kKbClientIndex];
+        while (client.fd >= 0) {
+            KbMsg         msg{};
+            const ssize_t n = recv(client.fd, &msg, sizeof(msg), MSG_DONTWAIT | MSG_TRUNC);
+            if (n < 0 && errno == EINTR) {
+                continue;
+            }
+            if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK) && !(client.revents & (POLLERR | POLLHUP | POLLNVAL))) {
+                break;
+            }
             if (n <= 0) {
                 LotusLogger::instance().warn("Keyboard client disconnected or connection error");
+                schedule.cancel();
                 kbClientFd.reset(-1);
-                fds[kKbClientIndex].fd = -1;
-            } else if (std::cmp_not_equal(n, sizeof(KbMsg)) && std::cmp_not_equal(n, sizeof(int32_t))) {
-                LotusLogger::instance().warn("Malformed keyboard message (" + std::to_string(n) + " bytes)");
-            } else {
-                currentInterval = msg.interval > 0 ? std::min<uint32_t>(msg.interval, 1000) : 5;
-                const KbOp op   = msg.op;
-                if (op == KbOp::Cancel) {
-                    pendingBackspaces = 0;
-                    pendingAnchor     = false;
-                } else if (msg.count > 0 && op == KbOp::Backspace) {
-                    if (msg.preDelay > 0) {
-                        std::this_thread::sleep_for(std::chrono::milliseconds(msg.preDelay));
-                    }
-                    currentPostDelay = msg.postDelay;
-                    pendingAnchor    = true;
-                    pendingBackspaces += msg.count - 1;
-                    uinput.sendTap(KEY_BACKSPACE);
-                } else if (msg.count > 0) {
-                    LotusLogger::instance().warn("Unknown keyboard message op: " + std::to_string(static_cast<int>(msg.op)));
-                }
+                client.fd = -1;
+                break;
             }
+            if (std::cmp_not_equal(n, sizeof(KbMsg)) && std::cmp_not_equal(n, sizeof(int32_t))) {
+                LotusLogger::instance().warn("Malformed keyboard message (" + std::to_string(n) + " bytes)");
+            } else if (!schedule.receive(msg, KeySchedule::Clock::now())) {
+                LotusLogger::instance().warn("Invalid keyboard operation or count");
+            }
+        }
+
+        switch (schedule.takeDue(KeySchedule::Clock::now())) {
+            case KeySchedule::Tap::Backspace: uinput.sendTap(KEY_BACKSPACE); break;
+            case KeySchedule::Tap::Pause: uinput.sendTap(KEY_PAUSE); break;
+            case KeySchedule::Tap::None: break;
         }
 
         if ((static_cast<unsigned>(fds[kMouseServerIndex].revents) & static_cast<unsigned>(POLLIN)) != 0) {

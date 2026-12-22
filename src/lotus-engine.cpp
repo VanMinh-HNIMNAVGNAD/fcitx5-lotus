@@ -38,6 +38,12 @@
 #include <fcitx/menu.h>
 #include <fcitx/userinterfacemanager.h>
 #include <fcitx-utils/event.h>
+#include <fcitx-utils/fs.h>
+#if LOTUS_USE_MODERN_FCITX_API
+#include <fcitx-utils/standardpaths.h>
+#else
+#include <fcitx-utils/standardpath.h>
+#endif
 #include <fcitx-utils/utf8.h>
 
 #include <algorithm>
@@ -249,6 +255,9 @@ namespace fcitx {
         connections_.emplace_back(action->connect<SimpleAction::Activated>([this, actionPtr, optionPtr, textOnOff](InputContext* ic) {
             optionPtr->setValue(!optionPtr->value());
             saveConfig();
+            if (optionPtr == &config_.enableDictionary) {
+                loadDictionary();
+            }
             refreshOption();
             updateAction(ic, *actionPtr, *optionPtr, textOnOff);
         }));
@@ -312,38 +321,28 @@ namespace fcitx {
             }
             dictionary->loadFromText(contents);
         };
-        if (config_.enableDictionary.value()) {
+        constexpr auto path = "lotus/vietnamese.cm.dict";
 #if LOTUS_USE_MODERN_FCITX_API
-            auto fd = StandardPaths::global().open(StandardPathsType::PkgData, "lotus/vietnamese.cm.dict");
+        const auto mode = config_.enableDictionary.value() ? StandardPathsMode::Default : StandardPathsMode::System;
+        auto       fd   = StandardPaths::global().open(StandardPathsType::PkgData, path, mode);
+        if (fd.isValid()) {
+            loadFromFd(fd.release());
+        }
 #else
-            auto fd = StandardPath::global().open(StandardPath::Type::PkgData, "lotus/vietnamese.cm.dict", O_RDONLY);
-#endif
-            if (fd.isValid()) {
-                loadFromFd(fd.release());
+        const auto&    paths    = StandardPath::global();
+        constexpr auto type     = StandardPath::Type::PkgData;
+        const auto     userFile = std::filesystem::path(paths.userDirectory(type)) / path;
+        for (const auto& candidate : paths.locateAll(type, path)) {
+            if (!config_.enableDictionary.value() && std::filesystem::path(candidate).lexically_normal() == userFile.lexically_normal()) {
+                continue;
             }
-        } else {
-#if LOTUS_USE_MODERN_FCITX_API
-            auto paths = StandardPaths::global().locateAll(StandardPathsType::PkgData, "lotus/vietnamese.cm.dict");
-#else
-            auto paths = StandardPath::global().locateAll(StandardPath::Type::PkgData, "lotus/vietnamese.cm.dict");
-#endif
-            for (const auto& p : paths) {
-#if LOTUS_USE_MODERN_FCITX_API
-                if (!p.string().starts_with("/home/")) {
-                    auto fd = fcitx::UnixFD(::open(p.c_str(), O_RDONLY));
-                    if (fd.isValid()) {
-                        loadFromFd(fd.release());
-#else
-                if (!p.starts_with("home/")) {
-                    int fd = ::open(p.c_str(), O_RDONLY);
-                    if (fd != -1) {
-                        loadFromFd(fd);
-#endif
-                        break;
-                    }
-                }
+            const int fd = ::open(candidate.c_str(), O_RDONLY);
+            if (fd >= 0) {
+                loadFromFd(fd);
+                break;
             }
         }
+#endif
         dictionary_ = std::move(dictionary);
     }
 
@@ -924,10 +923,7 @@ namespace fcitx {
     }
 
     void LotusEngine::saveAppRules() const {
-        // Method is const but locks mutable appRulesMutex_ to safely read appRules_ state
-        std::ofstream file(appRulesPath_, std::ios::trunc);
-        if (!file.is_open())
-            return;
+        std::ostringstream file;
 
         file << "# Lotus Per-App Configuration\n";
         file << "# 0 = Off, 1 = Uinput (Smooth), 2 = Uinput (Smooth, legacy), 3 = Uinput (Super Smooth), 4 = Surrounding Text, 5 = Preedit, 6 = Emoji Picker\n";
@@ -949,7 +945,16 @@ namespace fcitx {
                 file << pair.first << "=" << value << "\n";
             }
         }
-        file.close();
+        const auto contents   = std::move(file).str();
+        const auto writeRules = [&contents](int fd) { return std::cmp_equal(fs::safeWrite(fd, contents.data(), contents.size()), contents.size()); };
+#if LOTUS_USE_MODERN_FCITX_API
+        const bool saved = StandardPaths::global().safeSave(StandardPathsType::PkgConfig, "conf/lotus-app-rules.conf", writeRules);
+#else
+        const bool saved = StandardPath::global().safeSave(StandardPath::Type::PkgConfig, "conf/lotus-app-rules.conf", writeRules);
+#endif
+        if (!saved) {
+            LOTUS_ERROR("Failed to save application rules");
+        }
     }
 
     LotusAppRuleSetting LotusEngine::getAppRuleSetting(const std::string& appName) const {

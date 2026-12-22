@@ -1,0 +1,15 @@
+# category	autoRestore	Telex	VNI	expected
+vietnamese	yes	xin chao	xin chao	xin chao
+vietnamese	yes	tieengs vieetj	tie61ng vie65t	tiếng việt
+english	yes	hello world	hello world	hello world
+english	yes	hello banj	hello ban5	hello bạn
+name	yes	Minh	Minh	Minh
+name	yes	Vieetj Nam	Vie65t Nam	Việt Nam
+url	yes	https://example.org	https://example.org	https://example.org
+url	yes	https://example.org chaof	https://example.org cha2o	https://example.org chào
+path	yes	/home/minh/project	/home/minh/project	/home/minh/project
+path	yes	/home/minh banj	/home/minh ban5	/home/minh bạn
+code	yes	const user_id	const user_id	const user_id
+code	yes	// tieengs vieetj	// tie61ng vie65t	// tiếng việt
+ambiguous	no	ma	ma	ma
+ambiguous	no	mas	ma1	má

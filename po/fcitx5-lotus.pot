@@ -1026,7 +1026,7 @@ msgstr ""
 
 #: settings-gui/qml/pages/AboutPage.qml:291
 msgid ""
-"Save system details, Lotus config, uinput logs, and fcitx5-diagnose output"
+"Save system details, selected Lotus settings and uinput service status"
 msgstr ""
 
 #: settings-gui/qml/pages/ApplicationsPage.qml:205
@@ -1288,4 +1288,31 @@ msgstr ""
 
 #: settings-gui/qml/dialogs/MacroEditDialog.qml:72
 msgid "e.g. vn, branch, cnow"
+msgstr ""
+
+msgid "Unsaved changes will be replaced in %1."
+msgstr ""
+
+msgid "Saved: %1. Failed: %2. Not attempted: %3."
+msgstr ""
+
+msgid "Dictionary saved. Apply again to reload it in Fcitx5."
+msgstr ""
+
+msgid "Cannot read %1 (%2)"
+msgstr ""
+
+msgid "Typing test"
+msgstr ""
+
+msgid "Preview the typing algorithm with your current settings. No keys are sent to other applications."
+msgstr ""
+
+msgid "Enter raw keys or paste a sample"
+msgstr ""
+
+msgid "Composing"
+msgstr ""
+
+msgid "Committed"
 msgstr ""

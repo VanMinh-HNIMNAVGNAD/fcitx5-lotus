@@ -85,7 +85,6 @@ namespace fcitx {
             lotusEngine_ = std::make_shared<lotus::KeyProcessor>(lotus::cachedInputMethod(engine_.config().inputMethod.value()), true);
         }
         lotusEngine_->setMacroTable(engine_.macroTable());
-        lotusEngine_->setDictionary(engine_.dictionary());
         setOption();
         resetMacroSkip();
     }
@@ -108,6 +107,7 @@ namespace fcitx {
             .dateFormat          = *engine_.config().dateFormat,
         };
 
+        lotusEngine_->setDictionary(engine_.dictionary());
         lotusEngine_->setOptions(option);
     }
 
@@ -232,7 +232,7 @@ namespace fcitx {
         if (lotusEngine_->processKey(keyVal, lotus::keyStatesFromBits(static_cast<uint32_t>(keyEvent.rawKey().states())))) {
             keyEvent.filterAndAccept();
         } else {
-            LOTUS_DEBUG("Preedit: key not processed, forwarding (sym=" + std::to_string(currentSym) + ", keyVal=" + std::to_string(keyVal) + ")");
+            LOTUS_DEBUG("Preedit: forwarding unprocessed key");
         }
         const std::u32string commitText = pullCommitString();
         lotus::fcitx_text::commit(&ic_, commitText, lastCommitTime_);
@@ -648,7 +648,7 @@ namespace fcitx {
         lotus::fcitx_text::commit(&ic_, text, lastCommitTime_);
     }
     void LotusState::performReplacement(DiffPart diffPart, bool allowAppHook) {
-        LOTUS_INFO("Perform replacement: " + lotus::utf8::encode(diffPart.deletedPart) + " -> " + lotus::utf8::encode(diffPart.addedPart)); //NOLINT
+        LOTUS_INFO("Perform replacement: removed=" << diffPart.deletedPart.size() << " added=" << diffPart.addedPart.size());
         echoTriggerPending_ = false;
         if (appHookPid_ > 0) {
             engine_.appHook().cancel(appHookPid_, appHookRequestId_);
@@ -782,7 +782,7 @@ namespace fcitx {
                 flushCommitBatchNow();
                 auto&             wlr     = LotusWlrVirtualKeyboard::instance();
                 auto              emitNow = [&wlr, burstCount, addedUtf8, dotAnchor] { return wlr.emit(burstCount, addedUtf8, true, dotAnchor); };
-                const std::string wlrLog  = "wlr-virtual-keyboard: sent " + std::to_string(burstCount) + " backspaces + keys for [" + addedUtf8 + "]";
+                const std::string wlrLog  = "wlr-virtual-keyboard: sent " + std::to_string(burstCount) + " backspaces, bytes=" + std::to_string(addedUtf8.size());
                 if (preDelay > 0) {
                     wlr.runAfter(static_cast<int>(preDelay), emitNow);
                     LOTUS_INFO(wlrLog);
@@ -802,7 +802,7 @@ namespace fcitx {
                 flushCommitBatchNow();
                 auto&             x11     = LotusX11Keyboard::instance();
                 auto              emitNow = [&x11, burstCount, addedUtf8, interval, dotAnchor] { return x11.emit(burstCount, addedUtf8, static_cast<int>(interval), dotAnchor); };
-                const std::string x11Log  = "x11-keyboard: sent " + std::to_string(burstCount) + " backspaces + keys for [" + addedUtf8 + "]";
+                const std::string x11Log  = "x11-keyboard: sent " + std::to_string(burstCount) + " backspaces, bytes=" + std::to_string(addedUtf8.size());
                 if (preDelay > 0) {
                     x11.runAfter(static_cast<int>(preDelay), emitNow);
                     LOTUS_INFO(x11Log);
@@ -976,7 +976,7 @@ namespace fcitx {
         return false;
     }
 
-    void LotusState::commitOrReplace(DiffPart diffPart, const std::string& logMsg) {
+    void LotusState::commitOrReplace(DiffPart diffPart) {
         // Only used by optional double-space and double-hyphen replacements.
         // Both currently delete exactly one code point; normal typing uses
         // separate mode-specific handlers.
@@ -986,7 +986,6 @@ namespace fcitx {
         } else { // Uinput, Smooth, Preedit, etc.
             performReplacement(diffPart);
         }
-        LOTUS_INFO(logMsg);
     }
 
     std::u32string LotusState::pullCommitString() {
@@ -1249,7 +1248,7 @@ namespace fcitx {
     }
 
     void LotusState::handleDoubleSpaceReplacement() {
-        commitOrReplace({.deletedPart = U" ", .addedPart = U". "}, "Commit: . ");
+        commitOrReplace({.deletedPart = U" ", .addedPart = U". "});
         if (*engine_.config().autoCapitalizeAfterPunctuation) {
             isPrevPunctuation_ = true;
             shouldCapitalize_  = true;
@@ -1257,7 +1256,7 @@ namespace fcitx {
     }
 
     void LotusState::handleDoubleHyphenReplacement() {
-        commitOrReplace({.deletedPart = U"-", .addedPart = U"—"}, "Commit: — (em-dash)");
+        commitOrReplace({.deletedPart = U"-", .addedPart = U"—"});
     }
 
     void LotusState::handleOffModeMacro(KeyEvent& keyEvent, KeySym currentSym) {
@@ -1300,7 +1299,7 @@ namespace fcitx {
             }
 
             if (isMacroExpansion) {
-                LOTUS_INFO("Macro expansion: '" + lotus::utf8::encode(oldPreBuffer_) + "' -> '" + lotus::utf8::encode(commitStr) + "'");
+                LOTUS_INFO("Macro expansion: characters=" << commitStr.size());
                 // Try uinput replacement first, fallback to deleteSurroundingText, then plain commit
                 if ((injectionUsable() || engine_.kbSender().connected()) && !oldPreBuffer_.empty()) {
                     performReplacement({.deletedPart = oldPreBuffer_, .addedPart = commitStr});
@@ -1579,7 +1578,7 @@ namespace fcitx {
                 if (!keyUtf8Check.empty()) {
                     bufferKey({.sym = symToBuffer, .state = stateToBuffer}, "replacement");
                 } else {
-                    LOTUS_DEBUG("Consumed non-text key during replacement: keysym=" << symToBuffer);
+                    LOTUS_DEBUG("Consumed non-text key during replacement");
                 }
                 keyEvent.filterAndAccept();
             }
@@ -1937,7 +1936,7 @@ namespace fcitx {
                 return true;
             }
             if (reply.isError()) {
-                LOTUS_WARN("D-Bus ack failed, sending the key burst anyway: " << reply.errorMessage());
+                LOTUS_WARN("D-Bus ack failed, sending the key burst anyway");
             }
             runPendingEchoBurst();
             return true;
@@ -1996,7 +1995,7 @@ namespace fcitx {
         if (!queued) {
             LOTUS_WARN("Key buffer full during " << phase << ": dropped incoming key, queued=" << bufferedKeys_.size());
         }
-        LOTUS_DEBUG((queued ? "Queued key during " : "Dropped key during ") << phase << ": keysym=" << entry.sym << " state=" << entry.state << " queued=" << bufferedKeys_.size());
+        LOTUS_DEBUG((queued ? "Queued key during " : "Dropped key during ") << phase << ": queued=" << bufferedKeys_.size());
     }
 
     void LotusState::replayBufferedKeys() {
@@ -2008,7 +2007,7 @@ namespace fcitx {
             KeyStates      state(entry.state);
             const uint32_t keyCodePoint = Key::keySymToUnicode(sym);
             if (keyCodePoint == 0U) {
-                LOTUS_DEBUG("Skipped non-text key during replay: keysym=" << entry.sym);
+                LOTUS_DEBUG("Skipped non-text key during replay");
                 continue;
             }
             const std::u32string keyText(1, static_cast<char32_t>(keyCodePoint));

@@ -18,6 +18,8 @@
 #include "test-input-context.h"
 #include "test-utils.h"
 
+#include <fcitx/action.h>
+#include <fcitx/userinterfacemanager.h>
 #include <filesystem>
 #include <fstream>
 #include <memory>
@@ -107,6 +109,29 @@ int main() {
     engine.setConfig(config);
     expectPreedit(engine, &testInstance.instance, "ddcu", "ddcu", "type ddcu after removing the word and re-applying the configuration",
                   "reloading the dictionary must replace its content, not merge");
+
+    // XDG_DATA_HOME is below /tmp, and only the personal file contains đcu.
+    std::ofstream(root / "data/fcitx5/lotus/vietnamese.cm.dict") << "đcu\n";
+    auto* toggle = testInstance.instance.userInterfaceManager().lookupAction("lotus-dictionary");
+    if (!check("dictionary menu registered", toggle != nullptr)) {
+        return 1;
+    }
+    for (const bool enabled : {false, true, false, true}) {
+        TestInputContext context(&testInstance.instance);
+        context.setCapabilityFlags(fcitx::CapabilityFlag::Preedit);
+        context.focusIn();
+        fcitx::InputMethodEntry  entry("lotus", "Lotus", "vi", "lotus");
+        fcitx::InputContextEvent in(&context, fcitx::EventType::InputContextFocusIn);
+        engine.activate(entry, in);
+        toggle->activate(&context);
+        for (const auto key : std::string("ddcu")) {
+            fcitx::KeyEvent event(&context, fcitx::Key(static_cast<fcitx::KeySym>(key)), false);
+            engine.keyEvent(entry, event);
+        }
+        const std::string expected = enabled ? "đcu" : "ddcu";
+        check("menu refreshes existing context", context.inputPanel().clientPreedit().toString() == expected);
+        expectPreedit(engine, &testInstance.instance, "ddcu", expected, "menu refreshes new context", "only the user dictionary accepts đcu");
+    }
 
     return checkExitCode("lotus dict reload: all checks passed");
 }

@@ -45,9 +45,81 @@
 namespace {
     constexpr int kMaxDelayMs        = 1000;
     constexpr int kResetPreviewCount = 4;
-    constexpr int kLogTailLines      = 200;
-    constexpr int kCmdTimeoutMs      = 5000;
-    constexpr int kDiagnoseTimeoutMs = 10000;
+
+    struct BackupList {
+        const char* id;
+        const char* path;
+        const char* root;
+        const char* title;
+    };
+    constexpr std::array kBackupLists{
+        BackupList{"rules", "app_rules", "Rules", "Application Rules"},
+        BackupList{"macros", "lotus-macro", "Macro", "Macros"},
+        BackupList{"keymaps", "custom_keymap", "CustomKeymap", "Custom Keymap"},
+    };
+
+    bool supportedBackup(const QJsonObject& obj) {
+        if (!obj.contains(QStringLiteral("meta"))) {
+            return obj.size() == 1 && obj.contains(QStringLiteral("dictionary"));
+        }
+        const auto meta = obj.value(QStringLiteral("meta")).toObject();
+        return meta.value(QStringLiteral("version")).toInt() == 2 &&
+            (!meta.contains(QStringLiteral("app")) || meta.value(QStringLiteral("app")).toString() == QLatin1String("fcitx5-lotus"));
+    }
+
+    bool decodeDictionary(const QJsonValue& value, QStringList& words) {
+        if (!value.isArray() && !value.isString()) {
+            return false;
+        }
+        const auto lines = value.isString() ? QJsonArray::fromStringList(value.toString().split(QLatin1Char('\n'))) : value.toArray();
+        for (const auto& line : lines) {
+            if (!line.isString()) {
+                return false;
+            }
+            const auto word = line.toString().trimmed();
+            if (word.isEmpty() || word.startsWith(QLatin1Char('#'))) {
+                continue;
+            }
+            if (!SettingsBackend::isValidWord(word)) {
+                return false;
+            }
+            words.append(word);
+        }
+        return true;
+    }
+
+    bool validList(const BackupList& section, const QJsonValue& value) {
+        if (!value.isArray()) {
+            return false;
+        }
+        const auto id   = QLatin1String(section.id);
+        const auto rows = value.toArray();
+        for (const auto& row : rows) {
+            const auto fields = row.toObject();
+            if (id == QLatin1String("rules")) {
+                if (fields.value(QStringLiteral("App")).toString().trimmed().isEmpty() || !fields.contains(QStringLiteral("Mode"))) {
+                    return false;
+                }
+                for (auto key : {"Mode", "CommitInterval", "BackspaceInterval", "PostDelay"}) {
+                    const auto field = fields.value(QLatin1String(key));
+                    if (field.isUndefined()) {
+                        continue;
+                    }
+                    bool      ok     = false;
+                    const int number = field.toVariant().toString().toInt(&ok);
+                    if (!ok || number < 0 || number > (QLatin1String(key) == QLatin1String("Mode") ? 7 : kMaxDelayMs)) {
+                        return false;
+                    }
+                }
+            } else {
+                const QString key = fields.value(QStringLiteral("Key")).toString();
+                if (key.trimmed().isEmpty() || !fields.value(QStringLiteral("Value")).isString() || (id == QLatin1String("macros") && !SettingsBackend::isValidMacroKey(key))) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
 
     struct KeyValuePair {
         const char* key;
@@ -182,7 +254,7 @@ namespace {
         const QByteArray raw = file.readAll();
         QStringDecoder   decoder(QStringDecoder::Utf8, QStringDecoder::Flag::Stateless);
         const QString    decoded = decoder.decode(raw);
-        if (decoder.hasError()) {
+        if (file.error() != QFileDevice::NoError || decoder.hasError()) {
             return false;
         }
         const QStringList lines = decoded.split(QLatin1Char('\n'));
@@ -205,8 +277,10 @@ namespace {
         for (const QString& raw : words) {
             const QString w = raw.trimmed();
             if (!w.isEmpty()) {
-                file.write(w.toUtf8());
-                file.write("\n");
+                const QByteArray line = w.toUtf8() + '\n';
+                if (file.write(line) != line.size()) {
+                    return false;
+                }
             }
         }
         return file.commit();
@@ -433,39 +507,6 @@ namespace {
         });
     }
 
-    QString runCommandOutput(const QString& program, const QStringList& args, int timeoutMs) {
-        QProcess proc;
-        proc.start(program, args);
-        if (!proc.waitForStarted(timeoutMs)) {
-            if (proc.error() == QProcess::FailedToStart) {
-                return QStringLiteral("(command not found: %1)").arg(program);
-            }
-            return QStringLiteral("(error starting %1: %2)").arg(program, proc.errorString());
-        }
-        if (!proc.waitForFinished(timeoutMs)) {
-            proc.kill();
-            proc.waitForFinished(500);
-            return QStringLiteral("(timed out after %1s)").arg(timeoutMs / 1000);
-        }
-        QString out = QString::fromUtf8(proc.readAllStandardOutput()).trimmed();
-        QString err = QString::fromUtf8(proc.readAllStandardError()).trimmed();
-        QString result;
-        if (!out.isEmpty() && !err.isEmpty()) {
-            result = out + QLatin1Char('\n') + err;
-        } else if (!out.isEmpty()) {
-            result = std::move(out);
-        } else if (!err.isEmpty()) {
-            result = std::move(err);
-        } else {
-            result = QStringLiteral("(exit %1, no output)").arg(proc.exitCode());
-        }
-        constexpr qsizetype kMaxCommandOutput = qsizetype{2} * 1024 * 1024;
-        if (result.size() > kMaxCommandOutput) {
-            result = QStringLiteral("(output truncated)\n") + result.right(kMaxCommandOutput);
-        }
-        return result;
-    }
-
     QString currentUserName() {
         QString user = qEnvironmentVariable("USER");
         if (!user.isEmpty()) {
@@ -524,13 +565,18 @@ namespace {
         }
         sections.append(QStringLiteral("=== Lotus Configuration ===\n") + configText);
 
-        const QString unitName    = QStringLiteral("fcitx5-lotus-server@%1.service").arg(user);
-        const QString journalUnit = runCommandOutput(
-            QStringLiteral("journalctl"), {QStringLiteral("-xeu"), unitName, QStringLiteral("--no-pager"), QStringLiteral("-n"), QString::number(kLogTailLines)}, kCmdTimeoutMs);
-        sections.append(QStringLiteral("=== Uinput Server Unit Journal (%1) ===\n%2").arg(unitName, journalUnit));
-
-        const QString diagnoseOut = runCommandOutput(QStringLiteral("fcitx5-diagnose"), {}, kDiagnoseTimeoutMs);
-        sections.append(QStringLiteral("=== fcitx5-diagnose ===\n") + diagnoseOut);
+        // Raw journal and fcitx5-diagnose output can include old input traces.
+        QProcess status;
+        status.start(QStringLiteral("systemctl"),
+                     {QStringLiteral("show"), QStringLiteral("--property=ActiveState,SubState,Result,ExecMainStatus"), QStringLiteral("fcitx5-lotus-server@%1.service").arg(user)});
+        QString service = QStringLiteral("(unavailable)");
+        if (status.waitForFinished(5000) && status.exitStatus() == QProcess::NormalExit && status.exitCode() == 0) {
+            service = QString::fromUtf8(status.readAllStandardOutput()).trimmed();
+        } else if (status.state() != QProcess::NotRunning) {
+            status.kill();
+            status.waitForFinished(500);
+        }
+        sections.append(QStringLiteral("=== Uinput Server ===\n") + service);
 
         return sections.join(QStringLiteral("\n\n")) + QLatin1Char('\n');
     }
@@ -538,7 +584,7 @@ namespace {
 
 SettingsBackend::SettingsBackend(I18nBridge* i18n, QObject* parent) : QObject(parent), i18n_(i18n) {
     scanDesktopEntries();
-    loadAll();
+    applyLoadedConfig(dbusClient_.getConfig());
 }
 
 SettingsBackend::~SettingsBackend() {
@@ -631,48 +677,55 @@ void SettingsBackend::retryConnection() {
         return;
     }
 
-    if (!hasUnsavedChanges_) {
-        applyLoadedConfig(cfg);
-        emit stateChanged();
-        return;
-    }
-
-    const QVariantMap  stagedValues     = values_;
-    const QVariantList stagedAppRules   = appRules_;
-    const QVariantList stagedMacros     = macros_;
-    const QVariantList stagedKeymaps    = keymapBindings_;
-    const QStringList  stagedDictionary = dictionaryWords_;
-
     applyLoadedConfig(cfg);
-
-    values_          = stagedValues;
-    appRules_        = stagedAppRules;
-    macros_          = stagedMacros;
-    keymapBindings_  = stagedKeymaps;
-    dictionaryWords_ = stagedDictionary;
-    rebuildCachedDictionaryWords();
-    rebuildModeList();
-    recomputeDerivedState();
     emit stateChanged();
 }
 
 void SettingsBackend::applyLoadedConfig(const LotusDBusClient::ConfigData& cfg) {
-    fcitxOffline_ = !dbusClient_.isConnected() || !cfg.ok;
+    fcitxOffline_ = !cfg.ok;
+    if (!dictDirtyInitial_ && !dictSyncPending_) {
+        loadDictionary();
+    }
+    if (!cfg.ok) {
+        rebuildKeymapCatalog();
+        recomputeDerivedState();
+        return;
+    }
+    // Stage the complete read before replacing any existing baseline or draft.
+    std::array<QVariantList, kBackupLists.size()> lists;
+    for (size_t i = 0; i < kBackupLists.size(); ++i) {
+        const auto& section = kBackupLists.at(i);
+        auto        result  = dbusClient_.getSubConfigList(QLatin1String(section.path), QLatin1String(section.root));
+        if (!result.ok) {
+            fcitxOffline_ = true;
+            emit toastRequested(translate("Cannot read %1 (%2)").arg(translate(section.title), result.error));
+            return;
+        }
+        lists.at(i) = std::move(result.items);
+    }
+
+    QVariantMap draft;
+    for (auto it = values_.cbegin(); it != values_.cend(); ++it) {
+        if (initialValues_.value(it.key()) != it.value()) {
+            draft.insert(it.key(), it.value());
+        }
+    }
     parseMetadata(cfg.metadata);
     populateValuesFromConfig(cfg.values);
+    values_.insert(draft);
     rebuildKeymapCatalog();
 
-    loadAppRules();
-    loadMacros();
-    loadDictionary();
-    loadKeymaps();
-
+    if (appRules_ == initialAppRules_) {
+        loadAppRules(lists.at(0));
+    }
+    if (macros_ == initialMacros_) {
+        loadMacros(lists.at(1));
+    }
+    if (keymapBindings_ == initialKeymapBindings_) {
+        loadKeymaps(lists.at(2));
+    }
     rebuildModeList();
     recomputeDerivedState();
-}
-
-void SettingsBackend::loadAll() {
-    applyLoadedConfig(dbusClient_.getConfig());
 }
 
 void SettingsBackend::parseMetadata(const QVariantList& rawMetadata) {
@@ -765,10 +818,9 @@ void SettingsBackend::populateValuesFromConfig(const QVariantMap& rawValues) {
     initialValues_ = values_;
 }
 
-void SettingsBackend::loadAppRules() {
+void SettingsBackend::loadAppRules(const QVariantList& items) {
     appRules_.clear();
-    const QVariantList rawRules = dbusClient_.getSubConfigList(QStringLiteral("app_rules"), QStringLiteral("Rules"));
-    for (const QVariant& itemVar : rawRules) {
+    for (const QVariant& itemVar : items) {
         const QVariantMap item = itemVar.toMap();
         const QString     app  = item.value(QStringLiteral("App")).toString().trimmed();
         if (app.isEmpty()) {
@@ -793,10 +845,9 @@ void SettingsBackend::loadAppRules() {
     initialAppRules_ = appRules_;
 }
 
-void SettingsBackend::loadMacros() {
+void SettingsBackend::loadMacros(const QVariantList& items) {
     macros_.clear();
-    const QVariantList rawMacros = dbusClient_.getSubConfigList(QStringLiteral("lotus-macro"), QStringLiteral("Macro"));
-    for (const QVariant& itemVar : rawMacros) {
+    for (const QVariant& itemVar : items) {
         const QVariantMap item = itemVar.toMap();
         const QString     key  = item.value(QStringLiteral("Key")).toString().trimmed();
         const QString     val  = item.value(QStringLiteral("Value")).toString();
@@ -814,7 +865,8 @@ void SettingsBackend::loadMacros() {
 }
 
 void SettingsBackend::loadDictionary() {
-    dictLoadFailed_ = false;
+    dictResetPending_ = false;
+    dictLoadFailed_   = false;
     globalDictionaryWords_.clear();
     const QString gPath = globalDictPath();
     if (QFileInfo::exists(gPath)) {
@@ -833,10 +885,9 @@ void SettingsBackend::loadDictionary() {
     rebuildCachedDictionaryWords();
 }
 
-void SettingsBackend::loadKeymaps() {
+void SettingsBackend::loadKeymaps(const QVariantList& items) {
     keymapBindings_.clear();
-    const QVariantList rawKeymaps = dbusClient_.getSubConfigList(QStringLiteral("custom_keymap"), QStringLiteral("CustomKeymap"));
-    for (const QVariant& itemVar : rawKeymaps) {
+    for (const QVariant& itemVar : items) {
         const QVariantMap item = itemVar.toMap();
         const QString     key  = item.value(QStringLiteral("Key")).toString().trimmed();
         const QString     val  = item.value(QStringLiteral("Value")).toString();
@@ -982,13 +1033,17 @@ void SettingsBackend::rebuildModeList() {
     }
 }
 
-void SettingsBackend::recomputeDerivedState() {
-    dictDirtyInitial_   = sortedWordCopy(dictionaryWords_) != sortedWordCopy(initialDictionaryWords_);
-    dictDirtyDefault_   = QFileInfo::exists(localDictPath()) || (sortedWordCopy(dictionaryWords_) != sortedWordCopy(globalDictionaryWords_));
+void SettingsBackend::updateDictionaryState() {
+    previewDictionary_.reset();
+    const auto sorted   = sortedWordCopy(dictionaryWords_);
+    dictDirtyInitial_   = dictResetPending_ || sorted != sortedWordCopy(initialDictionaryWords_);
+    dictDirtyDefault_   = QFileInfo::exists(localDictPath()) || (sorted != sortedWordCopy(globalDictionaryWords_));
     dictHasInvalidWord_ = std::ranges::any_of(dictionaryWords_, [](const QString& w) { return !isValidWord(w); });
+}
 
-    hasUnsavedChanges_ =
-        (values_ != initialValues_) || (appRules_ != initialAppRules_) || (macros_ != initialMacros_) || dictDirtyInitial_ || (keymapBindings_ != initialKeymapBindings_);
+void SettingsBackend::recomputeDerivedState() {
+    hasUnsavedChanges_ = dictSyncPending_ || (values_ != initialValues_) || (appRules_ != initialAppRules_) || (macros_ != initialMacros_) || dictDirtyInitial_ ||
+        (keymapBindings_ != initialKeymapBindings_);
 
     QStringList   errors;
     QSet<QString> reportedShortcuts;
@@ -1232,7 +1287,7 @@ bool SettingsBackend::applyAll() {
         initialKeymapBindings_ = keymapBindings_;
     }
 
-    if (!changedConfigKeys.isEmpty() || dictChanged) {
+    if (!changedConfigKeys.isEmpty() || dictChanged || dictSyncPending_) {
         const LotusDBusClient::ConfigData currentCfg = dbusClient_.getConfig();
         if (!currentCfg.ok) {
             fcitxOffline_ = true;
@@ -1242,32 +1297,25 @@ bool SettingsBackend::applyAll() {
             return false;
         }
         const QVariantMap wirePayload = buildWireConfigPayload(currentCfg.values, changedConfigKeys);
-        if (!dbusClient_.setConfig(wirePayload)) {
-            fcitxOffline_ = !dbusClient_.isConnected();
+        if (dictChanged && !saveDictionary(dictionaryWords_)) {
+            recomputeDerivedState();
             emit stateChanged();
             emit toastRequested(
-                translate("Failed to save General & Typing. Saved: %1").arg(savedSections.isEmpty() ? translate("None") : savedSections.join(QStringLiteral(", "))));
+                translate("Failed to save Custom Dictionary. Saved: %1").arg(savedSections.isEmpty() ? translate("None") : savedSections.join(QStringLiteral(", "))));
+            return false;
+        }
+        if (!syncConfig(wirePayload)) {
+            recomputeDerivedState();
+            emit stateChanged();
+            emit toastRequested(
+                dictSyncPending_ ?
+                    translate("Dictionary saved. Apply again to reload it in Fcitx5.") :
+                    translate("Failed to save General & Typing. Saved: %1").arg(savedSections.isEmpty() ? translate("None") : savedSections.join(QStringLiteral(", "))));
             return false;
         }
         initialValues_ = values_;
     }
 
-    if (dictChanged) {
-        const QString lPath = localDictPath();
-        if (sortedWordCopy(dictionaryWords_) == sortedWordCopy(globalDictionaryWords_)) {
-            if (QFileInfo::exists(lPath) && !QFile::remove(lPath)) {
-                emit toastRequested(
-                    translate("Failed to save Custom Dictionary. Saved: %1").arg(savedSections.isEmpty() ? translate("None") : savedSections.join(QStringLiteral(", "))));
-                return false;
-            }
-        } else if (!writeDictFileAtomic(lPath, dictionaryWords_)) {
-            emit toastRequested(
-                translate("Failed to save Custom Dictionary. Saved: %1").arg(savedSections.isEmpty() ? translate("None") : savedSections.join(QStringLiteral(", "))));
-            return false;
-        }
-    }
-
-    initialDictionaryWords_ = dictionaryWords_;
     recomputeDerivedState();
     emit stateChanged();
     if (languageWillChange) {
@@ -1277,7 +1325,40 @@ bool SettingsBackend::applyAll() {
     return true;
 }
 
+// The addon reads this file synchronously inside SetConfig. Track the disk
+// baseline separately from acknowledgement so a retry need not rewrite it.
+bool SettingsBackend::saveDictionary(const QStringList& words) {
+    if (!std::ranges::all_of(words, isValidWord)) {
+        return false;
+    }
+    const QString path = localDictPath();
+    if (sortedWordCopy(words) == sortedWordCopy(globalDictionaryWords_)) {
+        if (QFileInfo::exists(path) && !QFile::remove(path)) {
+            return false;
+        }
+    } else if (!writeDictFileAtomic(path, words)) {
+        return false;
+    }
+    dictionaryWords_        = words;
+    initialDictionaryWords_ = words;
+    dictResetPending_       = false;
+    dictLoadFailed_         = false;
+    dictSyncPending_        = true;
+    rebuildCachedDictionaryWords();
+    return true;
+}
+
+bool SettingsBackend::syncConfig(const QVariantMap& config) {
+    if (!dbusClient_.setConfig(config)) {
+        fcitxOffline_ = !dbusClient_.isConnected();
+        return false;
+    }
+    dictSyncPending_ = false;
+    return true;
+}
+
 void SettingsBackend::rebuildCachedDictionaryWords() {
+    updateDictionaryState();
     cachedDictionaryWords_.clear();
     cachedDictionaryWords_.reserve(dictionaryWords_.size());
     for (const QString& w : std::as_const(dictionaryWords_)) {
@@ -1286,11 +1367,12 @@ void SettingsBackend::rebuildCachedDictionaryWords() {
 }
 
 void SettingsBackend::cancelAll() {
-    values_          = initialValues_;
-    appRules_        = initialAppRules_;
-    macros_          = initialMacros_;
-    dictionaryWords_ = initialDictionaryWords_;
-    keymapBindings_  = initialKeymapBindings_;
+    values_           = initialValues_;
+    appRules_         = initialAppRules_;
+    macros_           = initialMacros_;
+    dictResetPending_ = false;
+    dictionaryWords_  = initialDictionaryWords_;
+    keymapBindings_   = initialKeymapBindings_;
 
     rebuildCachedDictionaryWords();
 
@@ -1493,9 +1575,9 @@ QVariantList SettingsBackend::getSectionResetChanges(const QString& sectionId) c
     QVariantList changes;
     auto         appendChange = [&changes](const QString& label, const QString& current, const QString& defaultVal) {
         changes.append(QVariantMap{
-            {QStringLiteral("label"), label},
-            {QStringLiteral("current"), current},
-            {QStringLiteral("defaultVal"), defaultVal},
+                    {QStringLiteral("label"), label},
+                    {QStringLiteral("current"), current},
+                    {QStringLiteral("defaultVal"), defaultVal},
         });
     };
 
@@ -1639,8 +1721,9 @@ bool SettingsBackend::resetSection(const QString& sectionId) {
             emit toastRequested(translate("Failed to reset custom dictionary. Please check if Fcitx5 is running."));
             return false;
         }
-        dictLoadFailed_  = false;
-        dictionaryWords_ = globalDictionaryWords_;
+        dictResetPending_ = QFileInfo::exists(localDictPath());
+        dictLoadFailed_   = false;
+        dictionaryWords_  = globalDictionaryWords_;
         rebuildCachedDictionaryWords();
     } else if (sectionId == QLatin1String("keymap_bindings")) {
         keymapBindings_.clear();
@@ -1992,6 +2075,7 @@ void SettingsBackend::addWord(const QString& word) {
     }
     dictionaryWords_.prepend(trimmed);
     cachedDictionaryWords_.prepend(trimmed);
+    updateDictionaryState();
     recomputeDerivedState();
     emit stateChanged();
 }
@@ -2003,6 +2087,7 @@ void SettingsBackend::removeWord(const QString& word) {
     }
     dictionaryWords_.removeAt(idx);
     cachedDictionaryWords_.removeAt(idx);
+    updateDictionaryState();
     recomputeDerivedState();
     emit stateChanged();
 }
@@ -2098,14 +2183,8 @@ bool SettingsBackend::exportBackup(const QString& fileUrl, const QVariantMap& co
         return false;
     }
 
-    const bool wantsDbus = wantConfig || wantRules || wantMacros || wantKeys;
-    if (wantsDbus && !dbusClient_.isConnected()) {
-        emit toastRequested(translate("Fcitx5 is not running. Cannot export settings."));
-        return false;
-    }
-
     const QString lPath = localDictPath();
-    if (!wantsDbus && wantDict && !QFileInfo::exists(lPath)) {
+    if (wantDict && !QFileInfo::exists(lPath) && !QFileInfo::exists(globalDictPath())) {
         emit toastRequested(translate("No custom dictionary file to export."));
         return false;
     }
@@ -2115,31 +2194,34 @@ bool SettingsBackend::exportBackup(const QString& fileUrl, const QVariantMap& co
 
     if (wantConfig) {
         const LotusDBusClient::ConfigData cfg = dbusClient_.getConfig();
-        if (!cfg.ok) {
-            emit toastRequested(translate("Fcitx5 is not running. Cannot export settings."));
+        if (!cfg.ok || !validBackupConfig(cfg.values)) {
+            fcitxOffline_ = !dbusClient_.isConnected();
+            emit stateChanged();
+            emit toastRequested(translate("Cannot read %1 (%2)").arg(translate("General & Typing"), cfg.ok ? translate("Invalid backup file") : cfg.error));
             return false;
         }
         root.insert(QStringLiteral("config"), QJsonObject::fromVariantMap(cfg.values));
         included.append(QStringLiteral("config"));
     }
-    if (wantRules) {
-        const QVariantList list = dbusClient_.getSubConfigList(QStringLiteral("app_rules"), QStringLiteral("Rules"));
-        root.insert(QStringLiteral("rules"), QJsonArray::fromVariantList(list));
-        included.append(QStringLiteral("rules"));
+    for (const auto& section : kBackupLists) {
+        const auto id = QLatin1String(section.id);
+        if (!components.value(id).toBool()) {
+            continue;
+        }
+        const auto result = dbusClient_.getSubConfigList(QLatin1String(section.path), QLatin1String(section.root));
+        const auto rows   = QJsonArray::fromVariantList(result.items);
+        if (!result.ok || !validList(section, rows)) {
+            fcitxOffline_ = !dbusClient_.isConnected();
+            emit stateChanged();
+            emit toastRequested(translate("Cannot read %1 (%2)").arg(translate(section.title), result.ok ? translate("Invalid backup file") : result.error));
+            return false;
+        }
+        root.insert(id, rows);
+        included.append(QString(id));
     }
-    if (wantMacros) {
-        const QVariantList list = dbusClient_.getSubConfigList(QStringLiteral("lotus-macro"), QStringLiteral("Macro"));
-        root.insert(QStringLiteral("macros"), QJsonArray::fromVariantList(list));
-        included.append(QStringLiteral("macros"));
-    }
-    if (wantKeys) {
-        const QVariantList list = dbusClient_.getSubConfigList(QStringLiteral("custom_keymap"), QStringLiteral("CustomKeymap"));
-        root.insert(QStringLiteral("keymaps"), QJsonArray::fromVariantList(list));
-        included.append(QStringLiteral("keymaps"));
-    }
-    if (wantDict && QFileInfo::exists(lPath)) {
+    if (wantDict) {
         QStringList words;
-        if (!readDictFile(lPath, words)) {
+        if (!readDictFile(QFileInfo::exists(lPath) ? lPath : globalDictPath(), words) || !std::ranges::all_of(words, isValidWord)) {
             emit toastRequested(translate("Export failed: cannot read custom dictionary."));
             return false;
         }
@@ -2195,11 +2277,28 @@ QVariantMap SettingsBackend::inspectBackup(const QString& fileUrl) const {
         return result;
     }
 
-    const QJsonObject obj  = doc.object();
+    const QJsonObject obj = doc.object();
+    if (!supportedBackup(obj)) {
+        result.insert(QStringLiteral("error"), translate("Invalid backup file"));
+        return result;
+    }
     const QJsonObject meta = obj.value(QStringLiteral("meta")).toObject();
     result.insert(QStringLiteral("version"), meta.value(QStringLiteral("version")).toInt(0));
     result.insert(QStringLiteral("timestamp"), meta.value(QStringLiteral("timestamp")).toString());
 
+    // Reject malformed top-level sections before the UI filters the selection.
+    for (const auto& section : kBackupLists) {
+        const auto rows = obj.value(QLatin1String(section.id));
+        if (!rows.isUndefined() && !rows.isArray()) {
+            result.insert(QStringLiteral("error"), translate("Invalid backup file"));
+            return result;
+        }
+    }
+    const auto dict = obj.value(QStringLiteral("dictionary"));
+    if ((!dict.isUndefined() && !dict.isString() && !dict.isArray()) || (obj.contains(QStringLiteral("config")) && !obj.value(QStringLiteral("config")).isObject())) {
+        result.insert(QStringLiteral("error"), translate("Invalid backup file"));
+        return result;
+    }
     const bool   hasConfig = obj.value(QStringLiteral("config")).isObject();
     const bool   hasRules  = obj.value(QStringLiteral("rules")).isArray();
     const bool   hasMacros = obj.value(QStringLiteral("macros")).isArray();
@@ -2231,6 +2330,72 @@ QVariantMap SettingsBackend::inspectBackup(const QString& fileUrl) const {
     return result;
 }
 
+QStringList SettingsBackend::backupDrafts(const QVariantMap& components) const {
+    QStringList drafts;
+    if (components.value(QStringLiteral("config")).toBool() && values_ != initialValues_) {
+        drafts.append(translate("General & Typing"));
+    }
+    if (components.value(QStringLiteral("rules")).toBool() && appRules_ != initialAppRules_) {
+        drafts.append(translate("Application Rules"));
+    }
+    if (components.value(QStringLiteral("macros")).toBool() && macros_ != initialMacros_) {
+        drafts.append(translate("Macros"));
+    }
+    if (components.value(QStringLiteral("keymaps")).toBool() && keymapBindings_ != initialKeymapBindings_) {
+        drafts.append(translate("Custom Keymap"));
+    }
+    if (components.value(QStringLiteral("dictionary")).toBool() && dictDirtyInitial_) {
+        drafts.append(translate("Custom Dictionary"));
+    }
+    return drafts;
+}
+
+bool SettingsBackend::validBackupConfig(const QVariantMap& config) const {
+    for (auto it = config.cbegin(); it != config.cend(); ++it) {
+        const auto  type  = metadata_.value(it.key()).type;
+        const auto& value = it.value();
+        if (type.startsWith(QLatin1String("List|Key")) || type == QLatin1String("Key")) {
+            if (value.metaType() == QMetaType::fromType<QString>()) {
+                continue;
+            }
+            if (value.metaType() == QMetaType::fromType<QVariantList>()) {
+                if (!std::ranges::all_of(value.toList(), [](const QVariant& key) { return key.metaType() == QMetaType::fromType<QString>(); })) {
+                    return false;
+                }
+                continue;
+            }
+            if (value.metaType() != QMetaType::fromType<QVariantMap>()) {
+                return false;
+            }
+            const auto keys = value.toMap();
+            for (qsizetype i = 0; i < keys.size(); ++i) {
+                if (keys.value(QString::number(i)).metaType() != QMetaType::fromType<QString>()) {
+                    return false;
+                }
+            }
+        } else if (type == QLatin1String("Boolean")) {
+            const auto text = value.toString().toLower();
+            if (text != QLatin1String("true") && text != QLatin1String("false")) {
+                return false;
+            }
+        } else if (type == QLatin1String("Integer")) {
+            bool      ok = false;
+            const int n  = value.toString().toInt(&ok);
+            if (!ok || n < 0 || n > kMaxDelayMs) {
+                return false;
+            }
+        } else if (value.metaType() != QMetaType::fromType<QString>()) {
+            return false;
+        } else if (type == QLatin1String("Enum")) {
+            const auto choices = getEnumOptions(it.key());
+            if (!choices.isEmpty() && std::ranges::none_of(choices, [&](const QVariant& item) { return item.toMap().value(QStringLiteral("value")) == value; })) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
 bool SettingsBackend::importBackup(const QString& fileUrl, const QVariantMap& components) {
     const QString path = resolveLocalFilePath(fileUrl);
     if (path.isEmpty()) {
@@ -2251,92 +2416,112 @@ bool SettingsBackend::importBackup(const QString& fileUrl, const QVariantMap& co
         return false;
     }
 
-    const QJsonObject obj       = doc.object();
-    const bool        needsDbus = (components.value(QStringLiteral("config"), false).toBool() && obj.value(QStringLiteral("config")).isObject()) ||
-        (components.value(QStringLiteral("rules"), false).toBool() && obj.value(QStringLiteral("rules")).isArray()) ||
-        (components.value(QStringLiteral("macros"), false).toBool() && obj.value(QStringLiteral("macros")).isArray()) ||
-        (components.value(QStringLiteral("keymaps"), false).toBool() && obj.value(QStringLiteral("keymaps")).isArray());
-    if (needsDbus && !dbusClient_.isConnected()) {
-        fcitxOffline_ = true;
-        emit stateChanged();
-        emit toastRequested(translate("Failed to save settings. Please check if Fcitx5 is running."));
+    const QJsonObject obj        = doc.object();
+    const bool        wantConfig = components.value(QStringLiteral("config")).toBool();
+    const bool        wantDict   = components.value(QStringLiteral("dictionary")).toBool();
+    const auto        config     = obj.value(QStringLiteral("config"));
+    QStringList       words;
+    if (!supportedBackup(obj) || (wantConfig && (!config.isObject() || !validBackupConfig(config.toObject().toVariantMap()))) ||
+        (wantDict && !decodeDictionary(obj.value(QStringLiteral("dictionary")), words))) {
+        emit toastRequested(translate("Invalid backup file"));
         return false;
     }
 
-    QStringList failed;
-    bool        dictRestored   = false;
-    bool        configReloaded = false;
-
-    if (components.value(QStringLiteral("config"), false).toBool() && obj.value(QStringLiteral("config")).isObject()) {
-        const QVariantMap cfgMap = obj.value(QStringLiteral("config")).toObject().toVariantMap();
-        if (dbusClient_.setConfig(cfgMap)) {
-            configReloaded = true;
-        } else {
-            failed.append(translate("General & Typing"));
-        }
+    // Validate every selected section before the first disk or D-Bus write.
+    QStringList pending;
+    if (wantDict) {
+        pending.append(translate("Custom Dictionary"));
     }
-
-    if (components.value(QStringLiteral("rules"), false).toBool() && obj.value(QStringLiteral("rules")).isArray()) {
-        const QVariantList list = obj.value(QStringLiteral("rules")).toArray().toVariantList();
-        if (!dbusClient_.setSubConfigList(QStringLiteral("app_rules"), QStringLiteral("Rules"), list)) {
-            failed.append(translate("Application Rules"));
-        }
+    if (wantConfig) {
+        pending.append(translate("General & Typing"));
     }
-
-    if (components.value(QStringLiteral("macros"), false).toBool() && obj.value(QStringLiteral("macros")).isArray()) {
-        const QVariantList list = obj.value(QStringLiteral("macros")).toArray().toVariantList();
-        if (!dbusClient_.setSubConfigList(QStringLiteral("lotus-macro"), QStringLiteral("Macro"), list)) {
-            failed.append(translate("Macros"));
-        }
-    }
-
-    if (components.value(QStringLiteral("keymaps"), false).toBool() && obj.value(QStringLiteral("keymaps")).isArray()) {
-        const QVariantList list = obj.value(QStringLiteral("keymaps")).toArray().toVariantList();
-        if (!dbusClient_.setSubConfigList(QStringLiteral("custom_keymap"), QStringLiteral("CustomKeymap"), list)) {
-            failed.append(translate("Custom Keymap"));
-        }
-    }
-
-    if (components.value(QStringLiteral("dictionary"), false).toBool() && obj.contains(QStringLiteral("dictionary"))) {
-        const QJsonValue dictVal = obj.value(QStringLiteral("dictionary"));
-        bool             ok      = false;
-        if (dictVal.isArray()) {
-            QStringList      words;
-            const QJsonArray arr = dictVal.toArray();
-            words.reserve(arr.size());
-            for (const auto& v : arr) {
-                const QString w = v.toString().trimmed();
-                if (!w.isEmpty()) {
-                    words.append(w);
-                }
+    for (const auto& section : kBackupLists) {
+        const auto id = QLatin1String(section.id);
+        if (components.value(id).toBool()) {
+            if (!validList(section, obj.value(id))) {
+                emit toastRequested(translate("Invalid backup file") + QStringLiteral(" - ") + translate(section.title));
+                return false;
             }
-            ok = writeDictFileAtomic(localDictPath(), words);
-        } else if (dictVal.isString()) {
-            ok = writeRawTextAtomic(localDictPath(), dictVal.toString().toUtf8());
-        }
-        if (ok) {
-            dictRestored = true;
-        } else {
-            failed.append(translate("Custom Dictionary"));
+            pending.append(translate(section.title));
         }
     }
-
-    if (dictRestored && !configReloaded) {
-        const LotusDBusClient::ConfigData cfg = dbusClient_.getConfig();
-        if (cfg.ok) {
-            dbusClient_.setConfig(cfg.values);
-        }
-    }
-
-    if (!failed.isEmpty()) {
-        emit toastRequested(translate("Failed to restore: %1").arg(failed.join(QStringLiteral(", "))));
+    if (pending.isEmpty()) {
+        emit toastRequested(translate("No matching components found in backup"));
         return false;
     }
 
-    loadAll();
-    emit stateChanged();
-    emit toastRequested(translate("Backup restored"));
-    return true;
+    QStringList saved;
+    auto        finish = [&](bool ok) {
+        rebuildModeList();
+        recomputeDerivedState();
+        emit stateChanged();
+        if (ok) {
+            emit toastRequested(translate("Backup restored"));
+        } else {
+            const auto failed  = pending.takeFirst();
+            auto       message = translate("Saved: %1. Failed: %2. Not attempted: %3.")
+                               .arg(saved.isEmpty() ? translate("None") : saved.join(QStringLiteral(", ")), failed,
+                                    pending.isEmpty() ? translate("None") : pending.join(QStringLiteral(", ")));
+            if (dictSyncPending_ && wantDict) {
+                message += QLatin1Char(' ') + translate("Dictionary saved. Apply again to reload it in Fcitx5.");
+            }
+            emit toastRequested(message);
+        }
+        return ok;
+    };
+
+    if (wantDict || wantConfig) {
+        auto current = dbusClient_.getConfig();
+        // A standalone dictionary can still be restored offline.
+        if (!current.ok && (wantConfig || pending.size() > 1)) {
+            fcitxOffline_ = true;
+            return finish(false);
+        }
+        if (wantDict && !saveDictionary(words)) {
+            return finish(false);
+        }
+        if (wantConfig) {
+            current.values.insert(config.toObject().toVariantMap());
+        }
+        if (!current.ok || !syncConfig(current.values)) {
+            if (wantDict && wantConfig) {
+                saved.append(pending.takeFirst());
+            }
+            fcitxOffline_ = !dbusClient_.isConnected();
+            return finish(false);
+        }
+        if (wantDict) {
+            saved.append(pending.takeFirst());
+        }
+        if (wantConfig) {
+            const bool previousLanguage = interfaceLanguageIsVietnamese(values_);
+            populateValuesFromConfig(current.values);
+            if (previousLanguage != interfaceLanguageIsVietnamese(values_)) {
+                emit interfaceLanguageChanged(interfaceLanguageIsVietnamese(values_));
+            }
+            saved.append(pending.takeFirst());
+        }
+    }
+    for (const auto& section : kBackupLists) {
+        const auto id = QLatin1String(section.id);
+        if (!components.value(id).toBool()) {
+            continue;
+        }
+        const auto items = obj.value(id).toArray().toVariantList();
+        if (!dbusClient_.setSubConfigList(QLatin1String(section.path), QLatin1String(section.root), items)) {
+            fcitxOffline_ = !dbusClient_.isConnected();
+            return finish(false);
+        }
+        if (id == QLatin1String("rules")) {
+            loadAppRules(items);
+        } else if (id == QLatin1String("macros")) {
+            loadMacros(items);
+        } else {
+            loadKeymaps(items);
+        }
+        saved.append(pending.takeFirst());
+    }
+    return finish(true);
 }
 
 void SettingsBackend::exportDebugInfo(const QString& fileUrl) {
@@ -2351,8 +2536,15 @@ void SettingsBackend::exportDebugInfo(const QString& fileUrl) {
     bool                              hasConfig = false;
     const LotusDBusClient::ConfigData cfg       = dbusClient_.getConfig();
     if (cfg.ok) {
-        configSnapshot = cfg.values;
-        hasConfig      = true;
+        // Only include operational settings. Never copy arbitrary text or key bindings.
+        for (const auto* field : {"Mode", "InputMethod", "OutputCharset", "SpellCheck", "EnableMacro", "EnableDictionary", "AutoNonVnRestore", "PreferVirtualKeyboard",
+                                  "DefaultCommitInterval", "DefaultBackspaceInterval", "DefaultPostDelay"}) {
+            const auto it = cfg.values.constFind(QLatin1String(field));
+            if (it != cfg.values.cend()) {
+                configSnapshot.insert(it.key(), it.value());
+            }
+        }
+        hasConfig = true;
     }
     const bool                        offline = fcitxOffline_;
     const QString                     version = appVersion();

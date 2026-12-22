@@ -20,6 +20,73 @@ SettingsPage {
         return String(v).toLowerCase() === "true";
     }
 
+    ColumnLayout {
+        Layout.fillWidth: true
+        spacing: Style.spacingS
+
+        SectionHeader {
+            title: I18n.tr("Typing test")
+            sectionId: ""
+        }
+
+        DCard {
+            Layout.fillWidth: true
+            pad: Style.spacingM
+
+            ColumnLayout {
+                width: parent.width
+                spacing: Style.spacingS
+                readonly property var preview: {
+                    const draft = Backend.values
+                    return Backend.previewTyping(sample.text, method.currentValue)
+                }
+
+                StyledText {
+                    Layout.fillWidth: true
+                    text: I18n.tr("Preview the typing algorithm with your current settings. No keys are sent to other applications.")
+                    color: Style.onSurfaceVariant
+                    font.pixelSize: Style.fontSizeSmall
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    DDropdown {
+                        id: method
+                        options: ["Telex", "VNI"]
+                        dropdownWidth: 118
+                        currentValue: Backend.values.InputMethod === "VNI" ? "VNI" : "Telex"
+                        onValueChanged: value => currentValue = value
+                    }
+                    DButton {
+                        text: I18n.tr("Clear")
+                        variant: "text"
+                        enabled: sample.text.length > 0
+                        onClicked: sample.clear()
+                    }
+                }
+
+                DTextField {
+                    id: sample
+                    Layout.fillWidth: true
+                    maximumLength: 256
+                    placeholderText: I18n.tr("Enter raw keys or paste a sample")
+                }
+
+                StyledText {
+                    Layout.fillWidth: true
+                    text: I18n.tr("Composing") + "  " + (parent.preview.preedit || "—")
+                    color: Style.primary
+                    wrapMode: Text.Wrap
+                }
+                StyledText {
+                    Layout.fillWidth: true
+                    text: I18n.tr("Committed") + "  " + (parent.preview.committed || "—")
+                    wrapMode: Text.Wrap
+                }
+            }
+        }
+    }
+
     // Spelling
     ColumnLayout {
         Layout.fillWidth: true

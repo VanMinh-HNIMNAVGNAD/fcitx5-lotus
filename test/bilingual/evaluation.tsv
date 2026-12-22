@@ -1,0 +1,15 @@
+# category	autoRestore	Telex	VNI	expected
+vietnamese	yes	con chim	con chim	con chim
+vietnamese	yes	chaof banj	cha2o ban5	chào bạn
+english	yes	open file	open file	open file
+english	yes	open taapj tin	open ta65p tin	open tập tin
+name	yes	An	An	An
+name	yes	Haf Nooij	Ha2 No65i	Hà Nội
+url	yes	minh@example.org	minh@example.org	minh@example.org
+url	yes	minh@example.org vieetj	minh@example.org vie65t	minh@example.org việt
+path	yes	/tmp/data	/tmp/data	/tmp/data
+path	yes	/tmp/data mowis	/tmp/data mo71i	/tmp/data mới
+code	yes	git checkout	git checkout	git checkout
+code	yes	return // banj	return // ban5	return // bạn
+ambiguous	no	ba	ba	ba
+ambiguous	no	baf	ba2	bà

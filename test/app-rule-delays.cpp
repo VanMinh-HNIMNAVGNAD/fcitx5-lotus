@@ -11,6 +11,8 @@
 #include "test-input-context.h"
 #include "test-utils.h"
 
+#include <csignal>
+#include <sys/resource.h>
 #include <filesystem>
 #include <fstream>
 #include <source_location>
@@ -68,5 +70,30 @@ int main() {
     expectSetting(engine, "bare", {.mode = fcitx::LotusMode::Preedit}, "a mode-only rule must keep the parsed mode");
     expectSetting(engine, "malformed", {.mode = fcitx::LotusMode::Preedit}, "a malformed line must be skipped");
     expectSetting(engine, "khong-co-rule", {.mode = fcitx::LotusMode::Preedit}, "an app without a rule must inherit the global mode");
+    fcitx::RawConfig rules;
+    rules.setValueByPath("Rules/0/App", "editor");
+    rules.setValueByPath("Rules/0/Mode", "5");
+    engine.setSubConfig("app_rules", rules);
+    auto readRules = [&] {
+        std::ifstream stream(rulesFile);
+        return std::string(std::istreambuf_iterator<char>(stream), {});
+    };
+    const auto before = readRules();
+    check("rules written to the configured location", before.find("editor=5") != std::string::npos);
+
+    // Force a short write to the temporary file in this test process.
+    struct rlimit original{};
+    if (check("read file size limit", getrlimit(RLIMIT_FSIZE, &original) == 0)) {
+        auto limited     = original;
+        limited.rlim_cur = 16;
+        auto previous    = std::signal(SIGXFSZ, SIG_IGN);
+        if (check("limit file writes", setrlimit(RLIMIT_FSIZE, &limited) == 0)) {
+            rules.setValueByPath("Rules/0/Mode", "1");
+            engine.setSubConfig("app_rules", rules);
+            check("restore file size limit", setrlimit(RLIMIT_FSIZE, &original) == 0);
+            check("short write preserves previous rules", readRules() == before);
+        }
+        std::signal(SIGXFSZ, previous);
+    }
     return checkExitCode("lotus app rule delays: all checks passed");
 }

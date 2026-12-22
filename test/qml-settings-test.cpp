@@ -18,6 +18,7 @@
 #include <QColor>
 #include <QDBusArgument>
 #include <QDBusConnection>
+#include <QDBusContext>
 #include <QDBusVariant>
 #include <QDir>
 #include <QElapsedTimer>
@@ -252,7 +253,7 @@ namespace {
         return {QVariantList{QStringLiteral("Lotus"), items}};
     }
 
-    class MockFcitxController final : public QObject {
+    class MockFcitxController final : public QObject, protected QDBusContext {
         Q_OBJECT
         Q_CLASSINFO("D-Bus Interface", "org.fcitx.Fcitx.Controller1")
 
@@ -274,7 +275,21 @@ namespace {
             return setCounts_.value(uri, 0);
         }
 
+        void failUri(const QString& uri, bool write = false) {
+            const QMutexLocker locker(&mutex_);
+            failedUri_ = uri;
+            failWrite_ = write;
+        }
+
+        QByteArray dictionaryAtApply() const {
+            const QMutexLocker locker(&mutex_);
+            return dictionary_;
+        }
+
       private:
+        QString                     failedUri_;
+        bool                        failWrite_ = false;
+        QByteArray                  dictionary_;
         mutable QMutex              mutex_;
         QHash<QString, QVariantMap> store_;
         QHash<QString, int>         setCounts_;
@@ -283,12 +298,24 @@ namespace {
         QVariantMap GetConfig(const QString& uri, QVariantList& metadata) {
             metadata = lotusTestMetadata();
             const QMutexLocker locker(&mutex_);
+            if (uri == failedUri_ && !failWrite_) {
+                sendErrorReply(QDBusError::Failed, QStringLiteral("read error"));
+                return {};
+            }
             return store_.value(uri);
         }
 
         void SetConfig(const QString& uri, const QDBusVariant& value) {
             const QVariantMap  unwrapped = unwrapMockDbusValue(value.variant()).toMap();
             const QMutexLocker locker(&mutex_);
+            if (uri == failedUri_ && failWrite_) {
+                sendErrorReply(QDBusError::Failed, QStringLiteral("write error"));
+                return;
+            }
+            if (uri == QLatin1String("fcitx://config/addon/lotus")) {
+                QFile file(qEnvironmentVariable("XDG_DATA_HOME") + QStringLiteral("/fcitx5/lotus/vietnamese.cm.dict"));
+                dictionary_ = file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+            }
             store_.insert(uri, unwrapped);
             setCounts_[uri] = setCounts_.value(uri, 0) + 1;
         }
@@ -414,6 +441,10 @@ namespace {
         loop.exec();
         check("debug export finishes on thread pool", ok);
         check("debug export writes a non-empty file", QFileInfo(path).size() > 0);
+        QFile report(path);
+        check("open debug report", report.open(QIODevice::ReadOnly));
+        const auto bytes = report.readAll();
+        check("debug report excludes text fields and raw logs", !bytes.contains("SECRET_MARKER") && !bytes.contains("ModeMenuKey") && !bytes.contains("fcitx5-diagnose"));
     }
 
     void testFactoryDefaults(const SettingsBackend& backend) {
@@ -616,6 +647,7 @@ namespace {
         check("staged changes set hasUnsavedChanges", backend.hasUnsavedChanges());
 
         check("applyAll succeeds against live mock D-Bus", backend.applyAll());
+        check("dictionary visible at SetConfig", mockCtrl->dictionaryAtApply().contains("lotusbackuptest"));
         check("applyAll clears hasUnsavedChanges", !backend.hasUnsavedChanges());
         check("mock server received main config", mockCtrl->setCount(QStringLiteral("fcitx://config/addon/lotus")) >= 1);
         check("mock server received app_rules", mockCtrl->setCount(QStringLiteral("fcitx://config/addon/lotus/app_rules")) >= 1);
@@ -666,16 +698,90 @@ namespace {
         check("resetSection dict_words succeeds", backend.resetSection(QStringLiteral("dict_words")));
         check("resetSection stages changes without writing", backend.hasUnsavedChanges());
         backend.cancelAll();
+        backend.resetSection(QStringLiteral("dict_words"));
+        check("reset removes file before SetConfig", backend.applyAll() && mockCtrl->dictionaryAtApply().isNull());
         mockCtrl->resetUri(QStringLiteral("fcitx://config/addon/lotus"));
         backend.retryConnection();
 
         check("importBackup v2 succeeds", backend.importBackup(backupUrl, allComponents));
+        check("import writes dictionary before SetConfig", mockCtrl->dictionaryAtApply().contains("lotusbackuptest"));
         check("importBackup restored Mode == Uinput (Smooth)", backend.values().value(QStringLiteral("Mode")).toString() == QLatin1String("Uinput (Smooth)"));
         check("importBackup restored app rule kitty",
               backend.appRules().size() == 1 && backend.appRules().first().toMap().value(QStringLiteral("app")).toString() == QLatin1String("kitty"));
         check("importBackup restored macro btw", backend.macros().size() == 1 && backend.macros().first().toMap().value(QStringLiteral("key")).toString() == QLatin1String("btw"));
         check("importBackup restored VNI keymap bindings", backend.keymapBindings().size() == kVniPresetBindingCount);
         check("importBackup restored custom dictionary word", !backend.filterWords(QStringLiteral("lotusbackuptest"), 10).isEmpty());
+    }
+
+    void testBackupFailures(SettingsBackend& backend, MockFcitxController* mock, const QString& dir) {
+        const QString     main     = QStringLiteral("fcitx://config/addon/lotus");
+        const QString     macroUri = main + QStringLiteral("/lotus-macro");
+        const QString     path     = dir + QStringLiteral("/isolated.json");
+        const QVariantMap dictOnly{{QStringLiteral("dictionary"), true}};
+        const QVariantMap macrosOnly{{QStringLiteral("macros"), true}};
+        QFile             file(path);
+        auto              write = [&](const QByteArray& bytes) {
+            check("write backup fixture", file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size());
+            file.close();
+        };
+        write(R"({"dictionary":"đcu\nchào\n"})");
+        backend.upsertMacro({}, QStringLiteral("draft"), QStringLiteral("SECRET_MARKER"));
+        backend.setValue(QStringLiteral("ModeMenuKey"), QStringLiteral("Control+K"));
+        const auto macros = backend.macros();
+        check("warn only for selected drafts", backend.backupDrafts(dictOnly).isEmpty() && backend.backupDrafts(macrosOnly).size() == 1);
+        check("legacy dictionary import", backend.importBackup(path, dictOnly));
+        check("unselected drafts survive",
+              backend.macros() == macros && backend.hasUnsavedChanges() && backend.values().value(QStringLiteral("ModeMenuKey")).toString() == QLatin1String("Control+K"));
+        backend.cancelAll();
+        check("dictionary baseline updated", !backend.hasUnsavedChanges() && backend.totalWordCount() == 2);
+
+        mock->failUri(macroUri);
+        const auto savedMacros = backend.macros();
+        backend.retryConnection();
+        check("failed reconnect preserves macro list", backend.fcitxOffline() && !savedMacros.isEmpty() && backend.macros() == savedMacros);
+        check("failed macro read aborts export", !backend.exportBackup(path, macrosOnly));
+        check("previous file unchanged", file.open(QIODevice::ReadOnly) && file.readAll() == R"({"dictionary":"đcu\nchào\n"})");
+        file.close();
+        mock->failUri({});
+        backend.retryConnection();
+        mock->resetUri(macroUri);
+        check("empty macro list exports", backend.exportBackup(path, macrosOnly));
+        check("empty list present", file.open(QIODevice::ReadOnly) && file.readAll().contains("\"macros\": ["));
+        file.close();
+
+        const QVariantMap selected{{QStringLiteral("config"), true}, {QStringLiteral("macros"), true}, {QStringLiteral("keymaps"), true}};
+        const int         count = mock->setCount(main);
+        write(R"({"meta":{"version":2},"config":{},"macros":[{"Key":"abc"}],"keymaps":[]})");
+        check("invalid list stops before first write", !backend.importBackup(path, selected) && mock->setCount(main) == count);
+        write(R"({"meta":{"version":42},"macros":[]})");
+        check("reject future version", !backend.importBackup(path, macrosOnly) && !backend.inspectBackup(path).value(QStringLiteral("valid")).toBool());
+        write(R"({"meta":{"version":2},"config":{"ModernStyle":"False"},"macros":[],"keymaps":[]})");
+        mock->failUri(macroUri, true);
+        const int  keymaps = mock->setCount(main + QStringLiteral("/custom_keymap"));
+        QString    status;
+        const auto connection = QObject::connect(&backend, &SettingsBackend::toastRequested, [&](const QString& text) { status = text; });
+        check("stop on first failure",
+              !backend.importBackup(path, selected) && mock->setCount(main) == count + 1 && mock->setCount(main + QStringLiteral("/custom_keymap")) == keymaps);
+        QObject::disconnect(connection);
+        check("status identifies each section",
+              status.contains(QStringLiteral("Saved: General & Typing")) && status.contains(QStringLiteral("Failed: Macros")) &&
+                  status.contains(QStringLiteral("Not attempted: Custom Keymap")));
+        mock->failUri(main, true);
+        backend.addWord(QStringLiteral("retryword"));
+        check("failed sync remains pending", !backend.applyAll() && backend.hasUnsavedChanges());
+        mock->failUri({});
+        backend.retryConnection();
+        check("pending sync can retry", backend.applyAll() && mock->dictionaryAtApply().contains("retryword") && !backend.hasUnsavedChanges());
+        backend.removeWord(QStringLiteral("retryword"));
+        check("remove visible at SetConfig", backend.applyAll() && !mock->dictionaryAtApply().contains("retryword"));
+        const auto dict     = dir + QStringLiteral("/fcitx5/lotus/vietnamese.cm.dict");
+        const auto original = dict + QStringLiteral(".orig");
+        check("force dictionary write failure", QFile::rename(dict, original) && QDir().mkdir(dict));
+        backend.addWord(QStringLiteral("unwritten"));
+        const int calls = mock->setCount(main);
+        check("write error prevents reload", !backend.applyAll() && backend.hasUnsavedChanges() && mock->setCount(main) == calls);
+        check("restore dictionary fixture", QDir().rmdir(dict) && QFile::rename(original, dict));
+        backend.cancelAll();
     }
 
     void testOverlayDialogLayer(I18nBridge& i18n, ThemeBridge& theme, SettingsBackend& backend) {
@@ -898,6 +1004,16 @@ Window {
             }
         }
         check("QML Main.qml compiles from qrc", component.isReady());
+        for (const auto* page : {"TypingPage", "BackupPage", "AboutPage"}) {
+            QQmlComponent child(&engine, QUrl(QStringLiteral("qrc:/lotus/qml/pages/%1.qml").arg(QLatin1String(page))));
+            if (!child.isReady()) {
+                qWarning() << child.errorString();
+            }
+            if (check("settings page compiles", child.isReady())) {
+                const std::unique_ptr<QObject> instance(child.create());
+                check("settings page opens", instance != nullptr);
+            }
+        }
     }
 
 } // namespace
@@ -946,15 +1062,32 @@ int main(int argc, char* argv[]) {
 
         testFactoryDefaults(backend);
         testAppModeOptions(backend);
+        LotusDBusClient debugClient;
+        check("seed diagnostic marker", debugClient.saveValues({{QStringLiteral("DateFormat"), QStringLiteral("SECRET_MARKER")}}));
         testDebugExportOnThreadPool(backend, tempDir.path());
+        mockServer.controller()->resetUri(QStringLiteral("fcitx://config/addon/lotus"));
         testKeyAndHotkeyFormatting();
         testDuplicateShortcutValidation(backend);
         testMacros(backend);
         testDictionary(backend);
+        const auto beforePreview = backend.values();
+        check("Telex preedit", backend.previewTyping(QStringLiteral("tieengs"), QStringLiteral("Telex")).value(QStringLiteral("preedit")) == QStringLiteral("tiếng"));
+        for (const auto& method : {QStringLiteral("Telex"), QStringLiteral("VNI")}) {
+            const auto keys   = method == QLatin1String("Telex") ? QStringLiteral("tieengs vieetj ") : QStringLiteral("tie61ng vie65t ");
+            const auto output = backend.previewTyping(keys, method);
+            check("isolated preview commits Vietnamese",
+                  output.value(QStringLiteral("committed")) == QStringLiteral("tiếng việt ") && output.value(QStringLiteral("preedit")).toString().isEmpty());
+        }
+        check("preview leaves settings untouched", backend.values() == beforePreview);
+        backend.setValue(QStringLiteral("EnableDictionary"), true);
+        backend.addWord(QStringLiteral("đcu"));
+        check("preview uses staged dictionary", backend.previewTyping(QStringLiteral("ddcu"), QStringLiteral("Telex")).value(QStringLiteral("preedit")) == QStringLiteral("đcu"));
+        backend.cancelAll();
         testKeymapPresetsAndActions(backend);
 
         testSectionResetApplyAndBackupV2(backend, mockServer.controller(), tempDir.path());
 
+        testBackupFailures(backend, mockServer.controller(), tempDir.path());
         testInterfaceLanguageLocale(backend);
 
         return checkExitCode("qml settings test: all checks passed");

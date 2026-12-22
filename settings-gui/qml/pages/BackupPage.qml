@@ -54,6 +54,17 @@ Item {
     property url pendingImportUrl: ""
     property var pendingImportMap: ({})
     property var pendingImportLabels: []
+    property var pendingDrafts: []
+    property string operationMessage: ""
+    property bool operationRunning: false
+
+    Connections {
+        target: Backend
+        function onToastRequested(message) {
+            if (pageRoot.operationRunning)
+                pageRoot.operationMessage = message
+        }
+    }
 
     function hasAnySelected() {
         for (var i = 0; i < componentDefs.length; i++) {
@@ -83,11 +94,14 @@ Item {
         defaultSuffix: "json"
         nameFilters: [I18n.tr("JSON Backup (*.json)"), I18n.tr("All Files (*)")]
         onAccepted: {
+            pageRoot.operationMessage = ""
+            pageRoot.operationRunning = true
             var ok = Backend.exportBackup(selectedFile.toString(), pageRoot.componentSelection)
+            pageRoot.operationRunning = false
             if (ok)
                 pageRoot.showStatus(I18n.tr("Backup exported"), false)
             else
-                pageRoot.showStatus(I18n.tr("Export failed"), true)
+                pageRoot.showStatus(pageRoot.operationMessage || I18n.tr("Export failed"), true)
         }
     }
 
@@ -121,6 +135,7 @@ Item {
             pageRoot.pendingImportUrl = selectedFile
             pageRoot.pendingImportMap = matchedMap
             pageRoot.pendingImportLabels = matchedLabels
+            pageRoot.pendingDrafts = Backend.backupDrafts(matchedMap)
             restoreConfirmDialog.open()
         }
     }
@@ -258,6 +273,8 @@ Item {
                         id: statusTextItem
                         Layout.fillWidth: true
                         text: pageRoot.statusMessage
+                        wrapMode: Text.Wrap
+                        textFormat: Text.PlainText
                         font.pixelSize: DC.Style.fontSizeSmall
                         color: pageRoot.statusIsError ? DC.Style.onErrorContainer : DC.Style.onSecondaryContainer
                     }
@@ -272,13 +289,17 @@ Item {
         maximumWidth: 440
         title: I18n.tr("Restore Backup?")
         supportingText: I18n.tr("Overwrite selected components: %1?").arg(pageRoot.pendingImportLabels.join(", "))
+            + (pageRoot.pendingDrafts.length ? "\n\n" + I18n.tr("Unsaved changes will be replaced in %1.").arg(pageRoot.pendingDrafts.join(", ")) : "")
 
         onAccepted: {
+            pageRoot.operationMessage = ""
+            pageRoot.operationRunning = true
             var ok = Backend.importBackup(pageRoot.pendingImportUrl.toString(), pageRoot.pendingImportMap)
+            pageRoot.operationRunning = false
             if (ok)
                 pageRoot.showStatus(I18n.tr("Backup restored"), false)
             else
-                pageRoot.showStatus(I18n.tr("Import failed"), true)
+                pageRoot.showStatus(pageRoot.operationMessage || I18n.tr("Import failed"), true)
             close()
         }
 

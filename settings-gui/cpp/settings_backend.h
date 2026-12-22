@@ -20,6 +20,9 @@
 #include <mutex>
 
 class I18nBridge;
+namespace lotus {
+    class Dictionary;
+}
 
 /**
  * @brief Central staged state manager and QML backend for Lotus settings.
@@ -61,6 +64,7 @@ class SettingsBackend : public QObject {
     [[nodiscard]] QVariantList                   keymapPresets() const;
     [[nodiscard]] QVariantList                   bambooActions() const;
 
+    Q_INVOKABLE QVariantMap                      previewTyping(const QString& input, const QString& method);
     Q_INVOKABLE void                             retryConnection();
     Q_INVOKABLE void                             setValue(const QString& key, const QVariant& val);
     Q_INVOKABLE [[nodiscard]] QVariantList       getEnumOptions(const QString& key) const;
@@ -97,6 +101,7 @@ class SettingsBackend : public QObject {
     Q_INVOKABLE void                             upsertKeymap(const QString& key, const QString& actionCode);
     Q_INVOKABLE void                             removeKeymap(const QString& key);
 
+    Q_INVOKABLE QStringList                      backupDrafts(const QVariantMap& components) const;
     Q_INVOKABLE bool                             exportBackup(const QString& fileUrl, const QVariantMap& components);
     Q_INVOKABLE [[nodiscard]] QVariantMap        inspectBackup(const QString& fileUrl) const;
     Q_INVOKABLE bool                             importBackup(const QString& fileUrl, const QVariantMap& components);
@@ -124,78 +129,85 @@ class SettingsBackend : public QObject {
         QString icon;
     };
 
-    QString                      translate(const char* text) const;
-    [[nodiscard]] QString        translate(const QString& text) const;
+    QString                                  translate(const char* text) const;
+    [[nodiscard]] QString                    translate(const QString& text) const;
 
-    void                         loadAll();
-    void                         applyLoadedConfig(const LotusDBusClient::ConfigData& cfg);
-    void                         parseMetadata(const QVariantList& rawMetadata);
-    void                         populateValuesFromConfig(const QVariantMap& rawValues);
-    void                         loadAppRules();
-    void                         loadMacros();
-    void                         loadDictionary();
-    void                         loadKeymaps();
+    bool                                     saveDictionary(const QStringList& words);
+    bool                                     syncConfig(const QVariantMap& config);
+    void                                     updateDictionaryState();
+    void                                     applyLoadedConfig(const LotusDBusClient::ConfigData& cfg);
+    void                                     parseMetadata(const QVariantList& rawMetadata);
+    void                                     populateValuesFromConfig(const QVariantMap& rawValues);
+    void                                     loadAppRules(const QVariantList& items);
+    void                                     loadMacros(const QVariantList& items);
+    bool                                     validBackupConfig(const QVariantMap& config) const;
+    void                                     loadDictionary();
+    void                                     loadKeymaps(const QVariantList& items);
 
-    void                         scanDesktopEntries();
-    [[nodiscard]] QString        resolveAppDisplayName(const QString& appId) const;
-    [[nodiscard]] QString        resolveAppIconName(const QString& appId) const;
+    void                                     scanDesktopEntries();
+    [[nodiscard]] QString                    resolveAppDisplayName(const QString& appId) const;
+    [[nodiscard]] QString                    resolveAppIconName(const QString& appId) const;
 
-    void                         rebuildCachedDictionaryWords();
-    void                         rebuildModeList();
-    [[nodiscard]] QStringList    modeNames() const;
-    [[nodiscard]] QString        modeTitle(const QString& suffix) const;
-    void                         rebuildKeymapCatalog();
-    void                         recomputeDerivedState();
+    void                                     rebuildCachedDictionaryWords();
+    void                                     rebuildModeList();
+    [[nodiscard]] QStringList                modeNames() const;
+    [[nodiscard]] QString                    modeTitle(const QString& suffix) const;
+    void                                     rebuildKeymapCatalog();
+    void                                     recomputeDerivedState();
 
-    [[nodiscard]] QVariant       defaultTypedValue(const QString& key) const;
-    [[nodiscard]] QVariant       normalizeConfigValue(const QString& key, const QVariant& raw) const;
-    [[nodiscard]] QVariant       toWireValue(const QString& key, const QVariant& typedVal) const;
-    [[nodiscard]] QVariantMap    buildWireConfigPayload(const QVariantMap& baseValues, const QStringList& keysToUpdate) const;
+    [[nodiscard]] QVariant                   defaultTypedValue(const QString& key) const;
+    [[nodiscard]] QVariant                   normalizeConfigValue(const QString& key, const QVariant& raw) const;
+    [[nodiscard]] QVariant                   toWireValue(const QString& key, const QVariant& typedVal) const;
+    [[nodiscard]] QVariantMap                buildWireConfigPayload(const QVariantMap& baseValues, const QStringList& keysToUpdate) const;
 
-    [[nodiscard]] QString        formatDisplayValue(const QString& key, const QVariant& val) const;
-    [[nodiscard]] QString        formatShortcutDisplay(const QString& shortcut) const;
-    [[nodiscard]] QString        sectionDisplayTitle(const QString& sectionId) const;
-    [[nodiscard]] QStringList    sectionConfigKeys(const QString& sectionId) const;
+    [[nodiscard]] QString                    formatDisplayValue(const QString& key, const QVariant& val) const;
+    [[nodiscard]] QString                    formatShortcutDisplay(const QString& shortcut) const;
+    [[nodiscard]] QString                    sectionDisplayTitle(const QString& sectionId) const;
+    [[nodiscard]] QStringList                sectionConfigKeys(const QString& sectionId) const;
 
-    [[nodiscard]] bool           isConfigKeyModifiedFromDefault(const QString& key) const;
-    [[nodiscard]] bool           isModeOrderModifiedFromDefault() const;
-    [[nodiscard]] bool           isModeMenuModifiedFromDefault() const;
-    [[nodiscard]] bool           isDictionaryModifiedFromDefault() const;
-    [[nodiscard]] bool           isDictionaryModifiedFromInitial() const;
+    [[nodiscard]] bool                       isConfigKeyModifiedFromDefault(const QString& key) const;
+    [[nodiscard]] bool                       isModeOrderModifiedFromDefault() const;
+    [[nodiscard]] bool                       isModeMenuModifiedFromDefault() const;
+    [[nodiscard]] bool                       isDictionaryModifiedFromDefault() const;
+    [[nodiscard]] bool                       isDictionaryModifiedFromInitial() const;
 
-    I18nBridge*                  i18n_ = nullptr;
-    LotusDBusClient              dbusClient_;
+    I18nBridge*                              i18n_ = nullptr;
+    LotusDBusClient                          dbusClient_;
 
-    bool                         fcitxOffline_        = true;
-    bool                         hasUnsavedChanges_   = false;
-    bool                         hasValidationErrors_ = false;
-    bool                         dictLoadFailed_      = false;
-    bool                         dictDirtyInitial_    = false;
-    bool                         dictDirtyDefault_    = false;
-    bool                         dictHasInvalidWord_  = false;
-    QString                      validationMessage_;
+    bool                                     fcitxOffline_        = true;
+    bool                                     hasUnsavedChanges_   = false;
+    bool                                     hasValidationErrors_ = false;
+    bool                                     dictResetPending_    = false;
+    bool                                     dictSyncPending_     = false;
+    bool                                     dictLoadFailed_      = false;
+    bool                                     dictDirtyInitial_    = false;
+    bool                                     dictDirtyDefault_    = false;
+    bool                                     dictHasInvalidWord_  = false;
+    QString                                  validationMessage_;
 
-    QHash<QString, MetadataItem> metadata_;
+    QHash<QString, MetadataItem>             metadata_;
 
-    QVariantMap                  values_;
-    QVariantMap                  initialValues_;
+    QVariantMap                              values_;
+    QVariantMap                              initialValues_;
 
-    QVariantList                 modeList_;
-    QVariantList                 appRules_;
-    QVariantList                 initialAppRules_;
-    QVariantList                 macros_;
-    QVariantList                 initialMacros_;
+    QVariantList                             modeList_;
+    QVariantList                             appRules_;
+    QVariantList                             initialAppRules_;
+    QVariantList                             macros_;
+    QVariantList                             initialMacros_;
 
-    QStringList                  dictionaryWords_;
-    QStringList                  initialDictionaryWords_;
-    QStringList                  globalDictionaryWords_;
-    QVariantList                 cachedDictionaryWords_;
+    std::shared_ptr<const lotus::Dictionary> previewDictionary_;
+    bool                                     previewCustom_ = false;
+    QStringList                              dictionaryWords_;
+    QStringList                              initialDictionaryWords_;
+    QStringList                              globalDictionaryWords_;
+    QVariantList                             cachedDictionaryWords_;
 
-    QVariantList                 keymapBindings_;
-    QVariantList                 initialKeymapBindings_;
+    QVariantList                             keymapBindings_;
+    QVariantList                             initialKeymapBindings_;
 
-    QVariantList                 keymapPresets_;
-    QVariantList                 bambooActions_;
+    QVariantList                             keymapPresets_;
+    QVariantList                             bambooActions_;
 
     struct AliveGuard {
         std::mutex mutex;
