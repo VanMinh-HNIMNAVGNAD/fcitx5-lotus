@@ -15,6 +15,7 @@
 #include "common-export.h"
 #include "common-fd-guard.h"
 #include "common-protocol.h"
+#include "lotus-recovery.h"
 
 #include <mutex>
 #include <string>
@@ -58,6 +59,13 @@ class LOTUS_EXPORT KbSender {
      * @return True when the whole message was written.
      */
     bool send(const KbMsg& msg);
+
+    /**
+     * @brief Sends an atomic packet, retrying only a definitely rejected deletion.
+     * @param msg Request for the current connection.
+     * @return Pending on acceptance, Rejected if nothing was sent, Uncertain on a short write.
+     */
+    [[nodiscard]] fcitx::DeliveryResult submit(const KbMsg& msg);
 
     /**
      * @brief Closes the socket and drops its descriptor.

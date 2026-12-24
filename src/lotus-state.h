@@ -19,6 +19,7 @@
 #include "key_processor.h"
 #include "lotus-key-buffer.h"
 #include "common-protocol.h"
+#include "lotus-recovery.h"
 #include "lotus-utils.h"
 
 #include <chrono>
@@ -171,6 +172,10 @@ namespace fcitx {
         uint64_t                              appHookRequestId_      = 0;
         bool                                  appHookPending_        = false; ///< Context-local AppHook replacement, including completion processing
         std::u32string                        pendingCommitString_;
+        std::u32string                        pendingRemovedText_;
+        char32_t                              pendingTrigger_ = 0;
+        bool                                  anchorSent_     = false;
+        std::unique_ptr<EventSourceTime>      replacementTimer_;
         std::u32string                        commitBatch_;                                       ///< Text of the replacement batch, sent as one commitString
         std::unique_ptr<EventSourceTime>      deferredCommitTimer_;                               ///< Pending dbus commit timer
         std::unique_ptr<EventSourceTime>      mouseClickWatchdog_;                                ///< Commits the preedit a click left behind
@@ -254,7 +259,7 @@ namespace fcitx {
          * @param interval Delay in milliseconds between consecutive injected keys.
          * @param postDelay Delay in milliseconds after completing the keyboard operation.
          */
-        void sendKbMsg(KbOp op, size_t count, uint32_t preDelay, uint32_t interval, uint32_t postDelay);
+        DeliveryResult sendKbMsg(KbOp op, size_t count, uint32_t preDelay, uint32_t interval, uint32_t postDelay);
 
         /**
          * @brief Sends backspace key events via uinput.
@@ -264,6 +269,18 @@ namespace fcitx {
          * @param postDelay Delay in milliseconds after completing the keyboard operation.
          */
         void sendBackspaceUinput(size_t count, uint32_t preDelay, uint32_t interval, uint32_t postDelay);
+
+        /// @brief Arms or cancels the monotonic, generation-checked replacement watchdog.
+        void setReplacementDeadline(int64_t deadlineMs);
+
+        /// @brief Whether pending text can still be delivered to its original target.
+        [[nodiscard]] bool canDeliverReplacement() const;
+
+        /// @brief Ends the request without replaying a possibly applied deletion.
+        void recoverReplacement(DeliveryResult result);
+
+        /// @brief Clears the active request and invalidates all its scheduled callbacks.
+        void endReplacement();
 
         /**
          * @brief Sends Cancel to drop the keys still pending from the in-flight replacement.
@@ -409,8 +426,6 @@ namespace fcitx {
          * @brief Commits the pending replacement without touching the key event.
          */
         void finishReplacementNow();
-        /** @brief Aborts an apphook replacement whose delivery cannot be determined. */
-        void abortUncertainAppHookReplacement();
 
         /**
          * @brief Computes the pre-delay needed before virtual keyboard injection to let pending commits land.
@@ -436,8 +451,10 @@ namespace fcitx {
          * @brief Performs text replacement via virtual-keyboard-unstable-v1 when
          * the compositor supports it, otherwise via uinput.
          * @param diffPart pairs of deleted part and added part
+         * @param trigger Printable key to retain on rejection.
+         * @param allowAppHook False on fallback from a rejected hook request.
          */
-        void performReplacement(DiffPart diffPart, bool allowAppHook = true);
+        void performReplacement(DiffPart diffPart, char32_t trigger, bool allowAppHook = true);
 
         /**
          * @brief Replaces the last character, either through surrounding text or through uinput.
