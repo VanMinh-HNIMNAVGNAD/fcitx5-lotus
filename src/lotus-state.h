@@ -336,9 +336,13 @@ namespace fcitx {
         /**
          * @brief Emits the echo-driven burst through the backend that was selected for it.
          * @param count Number of BackSpace events.
-         * @return True when the backend accepted the burst.
+         * @return Rejected when no key was issued. An Uncertain burst must not be replayed: its echoes
+         *         or the replacement deadline decide how much text has to be restored.
          */
-        bool injectEchoBurst(size_t count);
+        DeliveryResult injectEchoBurst(size_t count);
+
+        /// @brief Gives up a burst that may have changed the text and cannot echo how much.
+        void abandonUncertainBurst();
 
         /**
          * @brief Runs a task after the delay on the worker of the selected backend.

@@ -7,6 +7,7 @@
 
 #include "lotus-wlr-virtual-keyboard.h"
 #include "common-fd-guard.h"
+#include "lotus-delivery.h"
 #include "lotus-log.h"
 #include "lotus-utils.h"
 
@@ -23,6 +24,7 @@
 #include <vector>
 #include <unistd.h>
 #include <fcntl.h>
+#include <poll.h>
 #include <sys/mman.h>
 #include <sys/syscall.h>
 #include <linux/input-event-codes.h>
@@ -196,7 +198,21 @@ namespace fcitx {
         return true;
     }
 
+    bool LotusWlrVirtualKeyboard::connectionLost() const {
+        if (wl_display_get_error(display_.get()) != 0) {
+            return true;
+        }
+        pollfd     connection{.fd = wl_display_get_fd(display_.get()), .events = POLLIN, .revents = 0};
+        const auto lost = static_cast<unsigned>(POLLHUP) | static_cast<unsigned>(POLLERR) | static_cast<unsigned>(POLLNVAL);
+        return poll(&connection, 1, 0) > 0 && (static_cast<unsigned>(connection.revents) & lost) != 0;
+    }
+
     bool LotusWlrVirtualKeyboard::ensureDevice() {
+        if (display_ && connectionLost()) {
+            // Notice a dead compositor before the first key, while falling back is still safe.
+            LOTUS_WARN("wlr-virtual-keyboard: compositor connection lost, reconnecting");
+            disconnect();
+        }
         if (keyboard_) {
             return true;
         }
@@ -514,24 +530,24 @@ namespace fcitx {
         return false;
     }
 
-    bool LotusWlrVirtualKeyboard::emit(int backspaces, std::string_view utf8, bool trackEcho, bool anchorDot) {
+    DeliveryResult LotusWlrVirtualKeyboard::emit(int backspaces, std::string_view utf8, bool trackEcho, bool anchorDot) {
         return emitImpl(backspaces, utf8, trackEcho, anchorDot);
     }
 
-    bool LotusWlrVirtualKeyboard::emitImpl(int count, std::string_view utf8, bool trackEcho, bool anchorDot) {
+    DeliveryResult LotusWlrVirtualKeyboard::emitImpl(int count, std::string_view utf8, bool trackEcho, bool anchorDot) {
         count = std::max(count, 0);
         std::vector<uint32_t> cps;
         if (!utf8.empty()) {
             if (!utf8::validate(utf8)) {
                 LOTUS_ERROR("wlr-virtual-keyboard: invalid UTF-8");
-                return false;
+                return DeliveryResult::Rejected;
             }
             for (auto cp : utf8::MakeUTF8CharRange(utf8)) {
                 cps.push_back(static_cast<uint32_t>(cp));
             }
         }
         if (count == 0 && cps.empty()) {
-            return true;
+            return DeliveryResult::Pending;
         }
         bool anchored = false;
         if (anchorDot && !cps.empty() && cps.size() < kTextKeys.size()) {
@@ -540,8 +556,13 @@ namespace fcitx {
         }
         std::scoped_lock lock(deviceMutex_);
         if (!ensureDevice()) {
-            return false;
+            return DeliveryResult::Rejected;
         }
+        bool       issued   = false;
+        const auto tapTrack = [&](uint32_t evdevKey) {
+            issued = true;
+            tap(evdevKey, trackEcho);
+        };
         keymapFdSlot_ = 0;
         injecting_.store(true, std::memory_order_release);
         if (echo_.size() > 512) {
@@ -552,7 +573,7 @@ namespace fcitx {
             const std::array<uint32_t, 1> anchor{kDotAnchorCodePoint};
             ok = uploadKeymap(anchor.data(), anchor.size());
             if (ok) {
-                tap(kTextKeys[0], trackEcho);
+                tapTrack(kTextKeys[0]);
                 wl_display_roundtrip(display_.get());
             }
         }
@@ -561,11 +582,11 @@ namespace fcitx {
         // single batch. Only the final drain needs a roundtrip.
         const auto moveKeys = [&] {
             if (anchored) {
-                tap(kTextKeys[0], trackEcho);
+                tapTrack(kTextKeys[0]);
                 wl_display_roundtrip(display_.get());
             }
             for (int i = 0; i < count; ++i) {
-                tap(KEY_BACKSPACE, trackEcho);
+                tapTrack(KEY_BACKSPACE);
             }
         };
         size_t pos = 0;
@@ -590,7 +611,7 @@ namespace fcitx {
                     first = false;
                 }
                 for (size_t i = (anchored && pos == 0) ? 1 : 0; i < n; ++i) {
-                    tap(kTextKeys[i], trackEcho); // NOLINT(cppcoreguidelines-pro-bounds-constant-array-index)
+                    tapTrack(kTextKeys[i]); // NOLINT(cppcoreguidelines-pro-bounds-constant-array-index)
                 }
                 // Drain key taps under the temporary keymap before overwriting it with
                 // the next chunk or restoring the compositor keymap.
@@ -611,8 +632,8 @@ namespace fcitx {
         injecting_.store(false, std::memory_order_release);
         if (!ok) {
             echo_.clear();
-            LOTUS_ERROR("wlr-virtual-keyboard: keymap upload failed");
+            LOTUS_ERROR("wlr-virtual-keyboard: burst failed, keys_issued=" << issued);
         }
-        return ok;
+        return burstResult(ok, issued);
     }
 } // namespace fcitx

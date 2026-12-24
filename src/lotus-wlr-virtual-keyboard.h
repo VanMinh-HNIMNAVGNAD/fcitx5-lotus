@@ -15,6 +15,7 @@
 
 #include "common-fd-guard.h"
 #include "lotus-delayed-task-runner.h"
+#include "lotus-recovery.h"
 
 #include <atomic>
 #include <cstddef>
@@ -132,8 +133,17 @@ namespace fcitx {
       public:
         static LotusWlrVirtualKeyboard& instance();
 
-        bool                            emit(int backspaces, std::string_view utf8, bool trackEcho = true, bool anchorDot = false);
-        [[nodiscard]] bool              injecting() const {
+        /**
+         * @brief Injects backspaces followed by text in one ordered burst.
+         * @param backspaces BackSpace taps.
+         * @param utf8 Text to type after them.
+         * @param trackEcho Remember the taps so their echoes can be recognised.
+         * @param anchorDot Type the Smooth anchor before the backspaces.
+         * @return Pending when the compositor took the burst, Rejected when no key was issued,
+         *         Uncertain when it failed after the first key.
+         */
+        DeliveryResult     emit(int backspaces, std::string_view utf8, bool trackEcho = true, bool anchorDot = false);
+        [[nodiscard]] bool injecting() const {
             return injecting_.load(std::memory_order_acquire);
         }
         bool consumeEcho(uint32_t code, uint32_t time);
@@ -201,7 +211,8 @@ namespace fcitx {
         static void                               compositorKeymap(void* data, wl_keyboard* keyboard, uint32_t format, int32_t fd, uint32_t size);
         void                                      tap(uint32_t evdevKey, bool track);
         void                                      syncModifiers(bool flush = true);
-        bool                                      emitImpl(int count, std::string_view utf8, bool trackEcho, bool anchorDot);
+        DeliveryResult                            emitImpl(int count, std::string_view utf8, bool trackEcho, bool anchorDot);
+        [[nodiscard]] bool                        connectionLost() const;
         void                                      disconnect();
 
         WlDisplayPtr                              display_;          ///< Display opened on the first probe

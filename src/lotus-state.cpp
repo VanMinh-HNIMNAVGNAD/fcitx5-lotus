@@ -10,6 +10,7 @@
 #include "lotus-state.h"
 #include "lotus-engine.h"
 #include "lotus-candidates.h"
+#include "lotus-delivery.h"
 #include "lotus-fcitx-text.h"
 #include "lotus-log.h"
 #include "lotus-utils.h"
@@ -208,7 +209,7 @@ namespace fcitx {
         }
         const auto delay = static_cast<uint64_t>(std::max<int64_t>(0, deadlineMs - nowMs()));
         replacementTimer_ =
-            engine_.instance()->eventLoop().addTimeEvent(CLOCK_MONOTONIC, now(CLOCK_MONOTONIC) + delay * 1000, 0, [this, token = replacementToken_](EventSourceTime*, uint64_t) {
+            engine_.instance()->eventLoop().addTimeEvent(CLOCK_MONOTONIC, now(CLOCK_MONOTONIC) + (delay * 1000), 0, [this, token = replacementToken_](EventSourceTime*, uint64_t) {
                 if (token == replacementToken_) {
                     finishOverdueReplacement();
                 }
@@ -737,7 +738,8 @@ namespace fcitx {
                 wlr.runAfter(static_cast<int>(preDelay), emitNow);
                 return;
             }
-            if (emitNow()) {
+            // After an uncertain burst some of the text may already be there; committing it again would repeat it.
+            if (emitNow() != DeliveryResult::Rejected) {
                 return;
             }
         } else if (!echoFrontend && x11Usable()) {
@@ -891,6 +893,13 @@ namespace fcitx {
                                                    state->setReplacementDeadline(0);
                                                    g_isDeleting.store(false, std::memory_order_release);
                                                    state->performReplacement({.deletedPart = deletedText, .addedPart = addedText}, state->pendingTrigger_, false);
+                                                   if (!g_isDeleting.load(std::memory_order_acquire)) {
+                                                       // A direct backend has no completion that would release the
+                                                       // keys typed while the hook was deciding.
+                                                       state->deferCommits_ = getFrontendName(&state->ic_) == "dbus";
+                                                       state->replayBufferedKeys();
+                                                       state->flushCommitBatch();
+                                                   }
                                                }
                                            });
                                        })) {
@@ -911,8 +920,9 @@ namespace fcitx {
             echoDriven = echoFrontend;
             if (!echoDriven) {
                 flushCommitBatchNow();
-                auto&             wlr     = LotusWlrVirtualKeyboard::instance();
-                auto              emitNow = [&wlr, burstCount, addedUtf8, dotAnchor] { return wlr.emit(burstCount, addedUtf8, true, dotAnchor); };
+                auto& wlr = LotusWlrVirtualKeyboard::instance();
+                // A refused hook burst already committed the anchor, which the burst count covers once.
+                auto              emitNow = [&wlr, burstCount, addedUtf8, typeAnchor = dotAnchor && !anchorSent_] { return wlr.emit(burstCount, addedUtf8, true, typeAnchor); };
                 const std::string wlrLog  = "wlr-virtual-keyboard: sent " + std::to_string(burstCount) + " backspaces, bytes=" + std::to_string(addedUtf8.size());
                 if (preDelay > 0) {
                     wlr.runAfter(static_cast<int>(preDelay), emitNow);
@@ -921,10 +931,17 @@ namespace fcitx {
                     LOTUS_INFO(wlrLog);
                     return;
                 }
-                if (emitNow()) {
+                const auto sent = emitNow();
+                if (sent == DeliveryResult::Pending) {
                     engine_.recordRoute(DeliveryRoute::Wayland);
                     finishMeasurement(DeliveryOutcome::SentOnly);
                     LOTUS_INFO(wlrLog);
+                    return;
+                }
+                if (sent == DeliveryResult::Uncertain) {
+                    // Some backspaces may have been applied: replaying them would delete text twice.
+                    LOTUS_WARN("wlr-virtual-keyboard: uncertain partial delivery, aborting replacement without replay");
+                    abandonUncertainBurst();
                     return;
                 }
                 LOTUS_WARN("wlr-virtual-keyboard emit failed, fallback use uinput");
@@ -936,9 +953,11 @@ namespace fcitx {
             echoDriven = echoFrontend;
             if (!echoDriven) {
                 flushCommitBatchNow();
-                auto&             x11     = LotusX11Keyboard::instance();
-                auto              emitNow = [&x11, burstCount, addedUtf8, interval, dotAnchor] { return x11.emit(burstCount, addedUtf8, static_cast<int>(interval), dotAnchor); };
-                const std::string x11Log  = "x11-keyboard: sent " + std::to_string(burstCount) + " backspaces, bytes=" + std::to_string(addedUtf8.size());
+                auto& x11     = LotusX11Keyboard::instance();
+                auto  emitNow = [&x11, burstCount, addedUtf8, interval, typeAnchor = dotAnchor && !anchorSent_] {
+                    return x11.emit(burstCount, addedUtf8, static_cast<int>(interval), typeAnchor);
+                };
+                const std::string x11Log = "x11-keyboard: sent " + std::to_string(burstCount) + " backspaces, bytes=" + std::to_string(addedUtf8.size());
                 if (preDelay > 0) {
                     x11.runAfter(static_cast<int>(preDelay), emitNow);
                     engine_.recordRoute(DeliveryRoute::X11);
@@ -1010,16 +1029,16 @@ namespace fcitx {
                             state->discardForAppChange();
                             return;
                         }
-                        if (!state->injectEchoBurst(count)) {
+                        if (state->injectEchoBurst(count) == DeliveryResult::Rejected) {
                             LOTUS_WARN("Failed to inject the scheduled backspaces: " << state->replacementProgress());
                             state->echoTriggerPending_ = false;
-                            state->recoverReplacement(DeliveryResult::Uncertain);
+                            state->recoverReplacement(DeliveryResult::Rejected);
                         }
                     });
                 });
                 return;
             }
-            if (injectEchoBurst(expectedBackspaces_)) {
+            if (injectEchoBurst(expectedBackspaces_) != DeliveryResult::Rejected) {
                 return;
             }
             LOTUS_WARN("injected burst failed, fallback use uinput");
@@ -1030,23 +1049,34 @@ namespace fcitx {
         sendBackspaceUinput(expectedBackspaces_, preDelay, interval, postDelay);
     }
 
-    bool LotusState::injectEchoBurst(size_t count) {
+    DeliveryResult LotusState::injectEchoBurst(size_t count) {
+        auto result = DeliveryResult::Rejected;
         switch (injectionBackend_) {
             case InjectionBackend::WlrVirtualKeyboard:
-                if (LotusWlrVirtualKeyboard::instance().emit(static_cast<int>(count), "", false)) {
+                result = LotusWlrVirtualKeyboard::instance().emit(static_cast<int>(count), "", false);
+                if (result == DeliveryResult::Pending) {
                     engine_.recordRoute(DeliveryRoute::Wayland);
-                    return true;
                 }
-                return false;
+                break;
             case InjectionBackend::X11Test:
-                if (LotusX11Keyboard::instance().emit(static_cast<int>(count), "", static_cast<int>(burstIntervalMs_), false)) {
+                // XTest only queues here, so a refusal means that no key was issued.
+                result = burstResult(LotusX11Keyboard::instance().emit(static_cast<int>(count), "", static_cast<int>(burstIntervalMs_), false), false);
+                if (result == DeliveryResult::Pending) {
                     engine_.recordRoute(DeliveryRoute::X11);
-                    return true;
                 }
-                return false;
+                break;
             case InjectionBackend::None: break;
         }
-        return false;
+        if (result == DeliveryResult::Uncertain) {
+            LOTUS_WARN("Injected burst failed after its first key, waiting for echoes: " << replacementProgress());
+        }
+        return result;
+    }
+
+    void LotusState::abandonUncertainBurst() {
+        finishMeasurement(DeliveryOutcome::Uncertain);
+        endReplacement();
+        clearWordHistoryForClick();
     }
 
     void LotusState::scheduleAfterInjection(int delayMs, std::function<void()> task) {
@@ -2106,7 +2136,7 @@ namespace fcitx {
         lastEchoAtMs_      = 0;
         echoGapMs_         = 0;
         LOTUS_DEBUG("D-Bus pipeline: SEND_KEY_EVENTS token=" << pendingEchoBurstToken_ << " count=" << count);
-        if (injectEchoBurst(count)) {
+        if (injectEchoBurst(count) != DeliveryResult::Rejected) {
             return;
         }
         LOTUS_WARN("Failed to inject the scheduled backspaces: " << replacementProgress());

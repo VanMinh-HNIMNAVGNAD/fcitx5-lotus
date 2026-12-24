@@ -228,6 +228,35 @@ add_lotus_headless_test(TARGET runtime_status SOURCES runtime-status.cpp LABELS 
 add_lotus_headless_test(TARGET replacement_recovery SOURCES replacement-recovery.cpp LABELS "unit;smooth")
 add_lotus_headless_test(TARGET replacement_disconnect SOURCES replacement-disconnect.cpp LABELS "integration;smooth;focus" USES_KB_SOCKET)
 set_tests_properties(replacement_disconnect PROPERTIES TIMEOUT 60)
+add_lotus_headless_test(TARGET delivery_matrix SOURCES delivery-matrix.cpp LABELS "unit;smooth")
+add_lotus_headless_test(TARGET delivery_scheduled SOURCES delivery-scheduled.cpp LABELS "unit;smooth")
+# The private compositor needs the server half of libwayland, which ships with the client headers.
+pkg_check_modules(WAYLAND_SERVER IMPORTED_TARGET wayland-server)
+if(WAYLAND_SERVER_FOUND)
+    set(LOTUS_VK_SERVER_HEADER "${CMAKE_CURRENT_BINARY_DIR}/virtual-keyboard-unstable-v1-server-protocol.h")
+    set(LOTUS_VK_SERVER_SOURCE "${CMAKE_CURRENT_BINARY_DIR}/virtual-keyboard-unstable-v1-server-protocol.c")
+    add_custom_command(
+        OUTPUT "${LOTUS_VK_SERVER_HEADER}"
+        COMMAND "${WAYLAND_SCANNER}" server-header "${LOTUS_VK_XML}" "${LOTUS_VK_SERVER_HEADER}"
+        DEPENDS "${LOTUS_VK_XML}"
+        VERBATIM
+    )
+    add_custom_command(
+        OUTPUT "${LOTUS_VK_SERVER_SOURCE}"
+        COMMAND "${WAYLAND_SCANNER}" private-code "${LOTUS_VK_XML}" "${LOTUS_VK_SERVER_SOURCE}"
+        DEPENDS "${LOTUS_VK_XML}"
+        VERBATIM
+    )
+    set_source_files_properties("${LOTUS_VK_SERVER_SOURCE}" PROPERTIES LANGUAGE C SKIP_PRECOMPILE_HEADERS ON)
+    add_lotus_headless_test(
+        TARGET wayland_delivery
+        SOURCES wayland-delivery.cpp "${PROJECT_SOURCE_DIR}/src/apphook/lotus-apphook-protocol.cpp" "${LOTUS_VK_SERVER_SOURCE}" "${LOTUS_VK_SERVER_HEADER}"
+        LABELS "integration;smooth"
+        INCLUDE_DIRECTORIES "${CMAKE_CURRENT_BINARY_DIR}"
+        LINK_LIBRARIES PkgConfig::WAYLAND_SERVER
+        USES_KB_SOCKET
+    )
+endif()
 add_lotus_headless_test(TARGET program_name SOURCES program-name.cpp LABELS "unit;apprule")
 add_lotus_headless_test(TARGET mouse_click_plan SOURCES mouse-click-plan.cpp LABELS "unit;preedit")
 add_lotus_headless_test(TARGET unicode_cluster SOURCES unicode-cluster-test.cpp LABELS "unit;unicode")
