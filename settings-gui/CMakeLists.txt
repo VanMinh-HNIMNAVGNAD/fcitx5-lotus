@@ -12,6 +12,8 @@ set(LOTUS_SETTINGS_SOURCES
     cpp/dbus_client.cpp
     cpp/settings_backend.h
     cpp/settings_backend.cpp
+    cpp/settings-backup.h
+    cpp/settings-backup.cpp
     cpp/settings-dictionary.h
     cpp/settings-dictionary.cpp
     cpp/typing_preview.cpp
