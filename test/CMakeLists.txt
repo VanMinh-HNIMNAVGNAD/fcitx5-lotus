@@ -273,6 +273,8 @@ if(BUILD_QML_SETTING)
         upgrade-711.cpp
         settings-status.cpp
         macro-transfer.cpp
+        profiles.cpp
+        ${PROJECT_SOURCE_DIR}/settings-gui/cpp/profiles.cpp
         ${PROJECT_SOURCE_DIR}/settings-gui/cpp/macro-file.cpp
         ${PROJECT_SOURCE_DIR}/settings-gui/cpp/macro-transfer.cpp
         ${PROJECT_SOURCE_DIR}/settings-gui/lotus_settings.qrc

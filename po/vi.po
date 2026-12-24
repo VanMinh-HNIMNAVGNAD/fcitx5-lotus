@@ -1546,3 +1546,102 @@ msgstr "Chọn cách xử lý khóa trùng."
 
 msgid "Macros changed. Preview the import again."
 msgstr "Macro đã thay đổi. Hãy xem trước dữ liệu nhập lần nữa."
+
+msgid "Profiles"
+msgstr "Hồ sơ"
+
+msgid "%1 changed (%2 → %3 entries)"
+msgstr "%1 đã thay đổi (%2 → %3 mục)"
+
+msgid "%1 more entries"
+msgstr "%1 mục khác"
+
+msgid "A profile with this name already exists."
+msgstr "Đã có hồ sơ tên này."
+
+msgid "Another profile operation is in progress."
+msgstr "Đang có thao tác khác trên hồ sơ."
+
+msgid "Cannot read the current settings."
+msgstr "Không đọc được cài đặt hiện tại."
+
+msgid "Cannot read the profile catalog."
+msgstr "Không đọc được danh sách hồ sơ."
+
+msgid "Cannot save a recovery copy. No changes were made."
+msgstr "Không lưu được bản phục hồi. Cài đặt vẫn giữ nguyên."
+
+msgid "Could not save the profile."
+msgstr "Không lưu được hồ sơ."
+
+msgid "Enter a profile name and check the configuration folder."
+msgstr "Hãy nhập tên hồ sơ và kiểm tra thư mục cấu hình."
+
+msgid "Invalid profile."
+msgstr "Hồ sơ không hợp lệ."
+
+msgid "Profile applied."
+msgstr "Đã áp dụng hồ sơ."
+
+msgid "Profile switch failed. Previous settings restored."
+msgstr "Không chuyển được hồ sơ. Đã khôi phục cài đặt trước đó."
+
+msgid "Resolve pending changes before saving a profile."
+msgstr "Hãy lưu hoặc hủy thay đổi trước khi tạo hồ sơ."
+
+msgid "Resolve pending changes before switching profiles."
+msgstr "Hãy lưu hoặc hủy thay đổi trước khi chuyển hồ sơ."
+
+msgid "Restore the interrupted profile switch first."
+msgstr "Hãy khôi phục cài đặt trước lần chuyển hồ sơ bị gián đoạn."
+
+msgid "Settings changed. Preview the profile again."
+msgstr "Cài đặt đã thay đổi. Hãy xem lại hồ sơ."
+
+msgid "The recovery copy was kept. Retry recovery when Lotus is available."
+msgstr "Đã giữ lại bản phục hồi. Hãy thử khôi phục khi Lotus hoạt động trở lại."
+
+msgid "Apply profile"
+msgstr "Áp dụng hồ sơ"
+
+msgid "Compare"
+msgstr "So sánh"
+
+msgid "Create profile"
+msgstr "Tạo hồ sơ"
+
+msgid "Duplicate"
+msgstr "Nhân bản"
+
+msgid "No differences"
+msgstr "Không có khác biệt"
+
+msgid "Profile name"
+msgstr "Tên hồ sơ"
+
+msgid "Profiles store saved settings and application rules. Include macros, the dictionary or the keymap only when needed."
+msgstr "Hồ sơ chứa cài đặt đã lưu và quy tắc ứng dụng. Bạn có thể chọn thêm macro, từ điển hoặc sơ đồ phím."
+
+msgid "Rename"
+msgstr "Đổi tên"
+
+msgid "Restore previous settings"
+msgstr "Khôi phục cài đặt trước đó"
+
+msgid "Review"
+msgstr "Xem lại"
+
+msgid "Review changes"
+msgstr "Xem thay đổi"
+
+msgid "Review the previous settings before restoring them."
+msgstr "Xem lại cài đặt trước đó trước khi khôi phục."
+
+msgid "Saved profiles"
+msgstr "Hồ sơ đã lưu"
+
+msgid "Unfinished profile switch"
+msgstr "Chuyển hồ sơ bị gián đoạn"
+
+msgid "Writing or Programming"
+msgstr "Viết văn bản hoặc Lập trình"

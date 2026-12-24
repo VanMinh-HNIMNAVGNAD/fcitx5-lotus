@@ -1517,3 +1517,102 @@ msgstr ""
 
 msgid "Macros changed. Preview the import again."
 msgstr ""
+
+msgid "Profiles"
+msgstr ""
+
+msgid "%1 changed (%2 → %3 entries)"
+msgstr ""
+
+msgid "%1 more entries"
+msgstr ""
+
+msgid "A profile with this name already exists."
+msgstr ""
+
+msgid "Another profile operation is in progress."
+msgstr ""
+
+msgid "Cannot read the current settings."
+msgstr ""
+
+msgid "Cannot read the profile catalog."
+msgstr ""
+
+msgid "Cannot save a recovery copy. No changes were made."
+msgstr ""
+
+msgid "Could not save the profile."
+msgstr ""
+
+msgid "Enter a profile name and check the configuration folder."
+msgstr ""
+
+msgid "Invalid profile."
+msgstr ""
+
+msgid "Profile applied."
+msgstr ""
+
+msgid "Profile switch failed. Previous settings restored."
+msgstr ""
+
+msgid "Resolve pending changes before saving a profile."
+msgstr ""
+
+msgid "Resolve pending changes before switching profiles."
+msgstr ""
+
+msgid "Restore the interrupted profile switch first."
+msgstr ""
+
+msgid "Settings changed. Preview the profile again."
+msgstr ""
+
+msgid "The recovery copy was kept. Retry recovery when Lotus is available."
+msgstr ""
+
+msgid "Apply profile"
+msgstr ""
+
+msgid "Compare"
+msgstr ""
+
+msgid "Create profile"
+msgstr ""
+
+msgid "Duplicate"
+msgstr ""
+
+msgid "No differences"
+msgstr ""
+
+msgid "Profile name"
+msgstr ""
+
+msgid "Profiles store saved settings and application rules. Include macros, the dictionary or the keymap only when needed."
+msgstr ""
+
+msgid "Rename"
+msgstr ""
+
+msgid "Restore previous settings"
+msgstr ""
+
+msgid "Review"
+msgstr ""
+
+msgid "Review changes"
+msgstr ""
+
+msgid "Review the previous settings before restoring them."
+msgstr ""
+
+msgid "Saved profiles"
+msgstr ""
+
+msgid "Unfinished profile switch"
+msgstr ""
+
+msgid "Writing or Programming"
+msgstr ""

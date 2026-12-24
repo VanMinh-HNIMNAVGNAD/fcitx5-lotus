@@ -15,6 +15,7 @@ set(LOTUS_SETTINGS_SOURCES
     cpp/typing_preview.cpp
     cpp/macro-file.cpp
     cpp/macro-transfer.cpp
+    cpp/profiles.cpp
     lotus_settings.qrc
 )
 

@@ -50,6 +50,7 @@
 #include <QVariantMap>
 
 #include <exception>
+#include <functional>
 #include <future>
 #include <memory>
 #include <string_view>
@@ -57,6 +58,7 @@
 
 void testMacroTransfer(SettingsBackend& backend, const QString& directory);
 void testSettingsStatus(SettingsBackend& backend, QObject& controller);
+void testProfiles(I18nBridge& i18n, const std::function<void(const QString&)>& failWrite);
 void testUpgrade711(I18nBridge& i18n, const QString& dir);
 
 namespace {
@@ -1051,7 +1053,7 @@ Window {
             }
         }
         check("QML Main.qml compiles from qrc", component.isReady());
-        for (const auto* page : {"OverviewPage", "TypingPage", "ShortcutsPage", "MacrosPage", "BackupPage", "AboutPage"}) {
+        for (const auto* page : {"OverviewPage", "TypingPage", "ShortcutsPage", "MacrosPage", "ProfilesPage", "BackupPage", "AboutPage"}) {
             QQmlComponent child(&engine, QUrl(QStringLiteral("qrc:/lotus/qml/pages/%1.qml").arg(QLatin1String(page))));
             if (!child.isReady()) {
                 qWarning() << child.errorString();
@@ -1079,6 +1081,7 @@ int main(int argc, char* argv[]) {
         if (!check("temporary test directory created", tempDir.isValid())) {
             return 1;
         }
+        qputenv("XDG_CONFIG_HOME", tempDir.path().toUtf8());
         qputenv("XDG_DATA_HOME", tempDir.path().toUtf8());
 
         const PrivateDbusDaemon dbusDaemon;
@@ -1163,6 +1166,7 @@ int main(int argc, char* argv[]) {
         testBackupFailures(backend, mockServer.controller(), tempDir.path());
         testInterfaceLanguageLocale(backend);
         testUpgrade711(i18n, tempDir.path());
+        testProfiles(i18n, [&mockServer](const QString& uri) { mockServer.controller()->failUri(uri, true); });
 
         return checkExitCode("qml settings test: all checks passed");
     } catch (const std::exception& error) {
