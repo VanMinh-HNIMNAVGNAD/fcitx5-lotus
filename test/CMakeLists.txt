@@ -279,6 +279,7 @@ if(BUILD_QML_SETTING)
         ${PROJECT_SOURCE_DIR}/settings-gui/cpp/macro-transfer.cpp
         ${PROJECT_SOURCE_DIR}/settings-gui/lotus_settings.qrc
         ${PROJECT_SOURCE_DIR}/settings-gui/cpp/settings_backend.cpp
+        ${PROJECT_SOURCE_DIR}/settings-gui/cpp/settings-app-rules.cpp
         ${PROJECT_SOURCE_DIR}/settings-gui/cpp/settings-backup.cpp
         ${PROJECT_SOURCE_DIR}/settings-gui/cpp/settings-dictionary.cpp
         ${PROJECT_SOURCE_DIR}/settings-gui/cpp/typing_preview.cpp
