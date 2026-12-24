@@ -59,7 +59,7 @@ namespace {
         }
         std::ranges::sort(elapsed);
         std::printf("synthetic-uinput mode=%s study=%d run=%d n=%zu median_ns=%lld p95_ns=%lld mismatches=0\n", smooth ? "Smooth" : "SuperSmooth", static_cast<int>(study), run,
-                    elapsed.size(), static_cast<long long>(elapsed[kSamples / 2 - 1]), static_cast<long long>(elapsed[95 * kSamples / 100 - 1]));
+                    elapsed.size(), static_cast<long long>(elapsed[(kSamples / 2) - 1]), static_cast<long long>(elapsed[(95 * kSamples / 100) - 1]));
         return true;
     }
 } // namespace

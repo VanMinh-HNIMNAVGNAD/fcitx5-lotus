@@ -7,11 +7,12 @@
 #include "kb-socket-listener.h"
 #include "utf8.h"
 
+#include <cstdint>
 #include <memory>
 #include <string>
 
 namespace {
-    enum class Cut {
+    enum class Cut : std::uint8_t {
         BeforeSend,
         DuringDeletion,
         BeforePause,

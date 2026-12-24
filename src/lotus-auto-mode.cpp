@@ -23,29 +23,29 @@ namespace fcitx {
 
     AutoDecision chooseAutoMode(const AutoInput& input) {
         if (input.password) {
-            return {std::nullopt, "password", true};
+            return {.mode = std::nullopt, .reason = "password", .discard = true};
         }
         if (input.manual) {
-            return {input.manual, available(*input.manual, input, true) ? "manual" : "unavailable"};
+            return {.mode = input.manual, .reason = available(*input.manual, input, true) ? "manual" : "unavailable"};
         }
         if (input.busy) {
-            return {input.current, "deferred"};
+            return {.mode = input.current, .reason = "deferred"};
         }
         if (input.stable && available(*input.stable, input, false)) {
-            return {input.stable, "stable"};
+            return {.mode = input.stable, .reason = "stable"};
         }
         if (input.capabilities.clientPreedit) {
-            return {LotusMode::Preedit, "client-preedit"};
+            return {.mode = LotusMode::Preedit, .reason = "client-preedit"};
         }
         if (available(LotusMode::SurroundingText, input, false)) {
-            return {LotusMode::SurroundingText, "surrounding"};
+            return {.mode = LotusMode::SurroundingText, .reason = "surrounding"};
         }
         if (available(LotusMode::Smooth, input, false)) {
-            return {input.capabilities.superSmooth ? LotusMode::SuperSmooth : LotusMode::Smooth, "verified"};
+            return {.mode = input.capabilities.superSmooth ? LotusMode::SuperSmooth : LotusMode::Smooth, .reason = "verified"};
         }
         if (input.capabilities.panelPreedit) {
-            return {LotusMode::Preedit, "panel-preedit"};
+            return {.mode = LotusMode::Preedit, .reason = "panel-preedit"};
         }
-        return {std::nullopt, "passthrough"};
+        return {.mode = std::nullopt, .reason = "passthrough"};
     }
 } // namespace fcitx

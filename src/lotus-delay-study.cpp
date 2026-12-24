@@ -77,8 +77,8 @@ namespace fcitx {
             return {};
         }
         using std::to_string;
-        return "{\"samples\":" + to_string(samples_) + ",\"postDelayMsTotal\":" + to_string(postTotal_) + ",\"proposedMsTotal\":" + to_string(proposedTotal_) +
-            ",\"echoGapMsTotal\":" + to_string(gapTotal_) + ",\"backspaceIntervalMsTotal\":" + to_string(backspaceTotal_) +
-            ",\"commitIntervalMsTotal\":" + to_string(commitTotal_) + ",\"completionUsTotal\":" + to_string(completionTotal_) + "}";
+        return R"({"samples":)" + to_string(samples_) + R"(,"postDelayMsTotal":)" + to_string(postTotal_) + R"(,"proposedMsTotal":)" + to_string(proposedTotal_) +
+            R"(,"echoGapMsTotal":)" + to_string(gapTotal_) + R"(,"backspaceIntervalMsTotal":)" + to_string(backspaceTotal_) + R"(,"commitIntervalMsTotal":)" +
+            to_string(commitTotal_) + R"(,"completionUsTotal":)" + to_string(completionTotal_) + "}";
     }
 } // namespace fcitx

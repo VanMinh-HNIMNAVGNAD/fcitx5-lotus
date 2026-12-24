@@ -20,40 +20,41 @@ int main() {
     input.password = true;
     input.busy     = true;
     input.manual   = LotusMode::SuperSmooth;
-    expect({std::nullopt, "password", true});
+    expect({.mode = std::nullopt, .reason = "password", .discard = true});
     input.password = false;
-    expect({LotusMode::SuperSmooth, "unavailable"});
+    expect({.mode = LotusMode::SuperSmooth, .reason = "unavailable"});
     input.capabilities.delivery = true;
-    expect({LotusMode::SuperSmooth, "manual"});
+    expect({.mode = LotusMode::SuperSmooth, .reason = "manual"});
     input.manual.reset();
     input.current = LotusMode::SurroundingText;
     input.stable  = LotusMode::Smooth;
-    expect({LotusMode::SurroundingText, "deferred"});
+    expect({.mode = LotusMode::SurroundingText, .reason = "deferred"});
     input.busy                       = false;
     input.capabilities.clientPreedit = true;
-    expect({LotusMode::Smooth, "stable"});
+    expect({.mode = LotusMode::Smooth, .reason = "stable"});
     input.stable = LotusMode::SuperSmooth;
-    expect({LotusMode::Preedit, "client-preedit"});
+    expect({.mode = LotusMode::Preedit, .reason = "client-preedit"});
     input.capabilities.clientPreedit = false;
     input.capabilities.editable      = true;
     input.capabilities.surrounding   = true;
-    expect({LotusMode::SurroundingText, "surrounding"});
+    expect({.mode = LotusMode::SurroundingText, .reason = "surrounding"});
     input.capabilities.surrounding = false;
-    expect({LotusMode::Smooth, "verified"});
+    expect({.mode = LotusMode::Smooth, .reason = "verified"});
     input.stable.reset();
     input.capabilities.superSmooth = true;
-    expect({LotusMode::SuperSmooth, "verified"});
+    expect({.mode = LotusMode::SuperSmooth, .reason = "verified"});
     input.deliveryFailed            = true;
     input.capabilities.panelPreedit = true;
-    expect({LotusMode::Preedit, "panel-preedit"});
+    expect({.mode = LotusMode::Preedit, .reason = "panel-preedit"});
     input.capabilities.panelPreedit = false;
-    expect({std::nullopt, "passthrough"});
+    expect({.mode = std::nullopt, .reason = "passthrough"});
 
     constexpr std::array modes{LotusMode::Off,     LotusMode::Smooth, LotusMode::Smooth, LotusMode::SuperSmooth, LotusMode::SurroundingText,
                                LotusMode::Preedit, LotusMode::Emoji,  LotusMode::Smooth};
-    for (size_t i = 0; i < modes.size(); ++i) {
-        check("legacy mode ID", fcitx::intToMode(static_cast<int>(i)) == modes[i]);
-        check("manual round-trip", fcitx::intToMode(fcitx::modeToInt(modes[i])) == modes[i]);
+    int                  id = 0;
+    for (const auto mode : modes) {
+        check("legacy mode ID", fcitx::intToMode(id++) == mode);
+        check("manual round-trip", fcitx::intToMode(fcitx::modeToInt(mode)) == mode);
     }
     for (unsigned mask = 0; mask < 128; ++mask) {
         input.capabilities   = {.clientPreedit = (mask & 1U) != 0,

@@ -284,9 +284,7 @@ namespace fcitx {
     }
 
     void LotusEngine::startStatusService() {
-        runtime_.readDiagnostics  = [this] { return diagnostics_.json(); };
-        runtime_.clearDiagnostics = [this] { diagnostics_.clear(); };
-        runtime_.status           = [this] {
+        const auto status = [this] {
             auto*       ic          = activeContext_.get();
             const bool  focused     = ic && ic->hasFocus() && !ic->capabilityFlags().testAny(CapabilityFlag::Password);
             const auto  selected    = focused ? getAppRule(activeProgram_) : config_.mode.value();
@@ -295,12 +293,13 @@ namespace fcitx {
             const bool  unavailable = isUinputMode(selected) && !available && (!state || !state->injectionUsable());
             const auto  reason      = *config_.autoMode && state ? state->autoReason_ : std::string_view(unavailable ? "unavailable" : "");
             return RuntimeStatus{.selectedMode    = selected,
-                                           .activeMode      = currentMode(),
-                                           .backend         = lastRoute_,
-                                           .uinputAvailable = available,
-                                           .autoMode        = *config_.autoMode,
-                                           .reason          = std::string(reason)};
+                                 .activeMode      = currentMode(),
+                                 .backend         = lastRoute_,
+                                 .uinputAvailable = available,
+                                 .autoMode        = *config_.autoMode,
+                                 .reason          = std::string(reason)};
         };
+        runtime_.setHandlers({.status = status, .readDiagnostics = [this] { return diagnostics_.json(); }, .clearDiagnostics = [this] { diagnostics_.clear(); }});
         const auto reconnect = [this] {
             runtimeRetry_ = instance_.eventLoop().addTimeEvent(CLOCK_MONOTONIC, now(CLOCK_MONOTONIC) + 5000000, 0, [this](EventSourceTime*, uint64_t) {
                 startStatusService();
@@ -496,8 +495,9 @@ namespace fcitx {
             state.blockedRoutes_ = 0;
             state.autoKey_.reset();
             if (*config_.rememberAutoMode) {
-                state.autoKey_ = AutoSessionKey{program, getFrontendName(&ic), ic.display(), getEnv("WAYLAND_DISPLAY"), getEnv("DISPLAY")};
-                input.stable   = autoSession_.observe(*state.autoKey_).stable;
+                state.autoKey_ =
+                    AutoSessionKey{.program = program, .frontend = getFrontendName(&ic), .display = ic.display(), .wayland = getEnv("WAYLAND_DISPLAY"), .x11 = getEnv("DISPLAY")};
+                input.stable = autoSession_.observe(*state.autoKey_).stable;
             }
             const bool needsDelivery = input.manual ? isUinputMode(*input.manual) : ((!caps.clientPreedit && !caps.surrounding) || (input.stable && isUinputMode(*input.stable)));
             if (needsDelivery && state.autoKey_) {
@@ -559,7 +559,7 @@ namespace fcitx {
         auto*      previous   = activeContext_.get();
         const bool sameTarget = previous == ic && activeProgram_ == appName;
         if (previous != nullptr && !sameTarget) {
-            if (auto* old = stateFor(previous); old && (old->replacementDeadlineMs_ != 0 || previous == ic)) {
+            if (auto* old = stateFor(previous); old != nullptr && (old->replacementDeadlineMs_ != 0 || previous == ic)) {
                 old->discardForAppChange();
             }
         }

@@ -13,7 +13,7 @@ namespace fcitx {
     void DeliveryDiagnostics::Histogram::add(uint64_t elapsedUs) {
         // Keep eight significant bits per bucket. Quantiles are upper bounds
         // accurate to one microsecond below 256 us and within 0.8% thereafter.
-        const auto shift = std::max<int>(0, static_cast<int>(std::bit_width(elapsedUs)) - 8);
+        const auto shift = std::max<int>(0, std::bit_width(elapsedUs) - 8);
         const auto upper = elapsedUs | ((uint64_t{1} << shift) - 1);
         ++buckets[upper];
         ++count;
@@ -108,24 +108,24 @@ namespace fcitx {
 
     std::string DeliveryDiagnostics::json() const {
         using std::to_string;
-        std::string result = "{\"version\":1,\"replacements\":" + to_string(replacements_) + ",\"completed\":" + to_string(completed_) + ",\"sentOnly\":" + to_string(sentOnly_) +
-            ",\"timeouts\":" + to_string(timeouts_) + ",\"missingAck\":" + to_string(timeouts_ + uncertain_) + ",\"uncertain\":" + to_string(uncertain_) +
-            ",\"rejected\":" + to_string(rejected_) + ",\"cancelled\":" + to_string(cancelled_) + ",\"switches\":" + to_string(switches_) +
-            ",\"droppedKeys\":" + to_string(droppedKeys_) + ",\"overflows\":" + to_string(overflows_) + ",\"queuePeak\":" + to_string(queuePeak_) + ",\"routes\":[";
+        std::string result = R"({"version":1,"replacements":)" + to_string(replacements_) + R"(,"completed":)" + to_string(completed_) + R"(,"sentOnly":)" + to_string(sentOnly_) +
+            R"(,"timeouts":)" + to_string(timeouts_) + R"(,"missingAck":)" + to_string(timeouts_ + uncertain_) + R"(,"uncertain":)" + to_string(uncertain_) + R"(,"rejected":)" +
+            to_string(rejected_) + R"(,"cancelled":)" + to_string(cancelled_) + R"(,"switches":)" + to_string(switches_) + R"(,"droppedKeys":)" + to_string(droppedKeys_) +
+            R"(,"overflows":)" + to_string(overflows_) + R"(,"queuePeak":)" + to_string(queuePeak_) + R"(,"routes":[)";
         for (const auto& [route, stats] : routes_) {
             if (result.back() != '[') {
                 result += ',';
             }
-            result += "{\"backend\":\"";
+            result += R"({"backend":")";
             result += routeName(route);
-            result += "\",\"acks\":" + to_string(stats.ack.count) + ",\"medianUs\":" + stats.ack.percentile(50) + ",\"p95Us\":" + stats.ack.percentile(95) +
-                ",\"sentOnly\":" + to_string(stats.sent.count) + ",\"sendMedianUs\":" + stats.sent.percentile(50) + ",\"sendP95Us\":" + stats.sent.percentile(95) +
-                ",\"timeouts\":" + to_string(stats.timeouts) + ",\"rejected\":" + to_string(stats.rejected) + ",\"uncertain\":" + to_string(stats.uncertain) +
-                ",\"cancelled\":" + to_string(stats.cancelled) + "}";
+            result += R"(","acks":)" + to_string(stats.ack.count) + R"(,"medianUs":)" + stats.ack.percentile(50) + R"(,"p95Us":)" + stats.ack.percentile(95) + R"(,"sentOnly":)" +
+                to_string(stats.sent.count) + R"(,"sendMedianUs":)" + stats.sent.percentile(50) + R"(,"sendP95Us":)" + stats.sent.percentile(95) + R"(,"timeouts":)" +
+                to_string(stats.timeouts) + R"(,"rejected":)" + to_string(stats.rejected) + R"(,"uncertain":)" + to_string(stats.uncertain) + R"(,"cancelled":)" +
+                to_string(stats.cancelled) + "}";
         }
         result += ']';
         if (const auto study = study_.json(); !study.empty()) {
-            result += ",\"postDelayStudy\":" + study;
+            result += R"(,"postDelayStudy":)" + study;
         }
         result += '}';
         return result;

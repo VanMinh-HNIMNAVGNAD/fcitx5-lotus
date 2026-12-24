@@ -37,6 +37,13 @@ namespace fcitx {
         std::string   reason;
     };
 
+    /// @brief Answers to the D-Bus methods, called on the owning thread. An empty one leaves its method unknown.
+    struct RuntimeHandlers {
+        std::function<RuntimeStatus()> status;           ///< Snapshot at call time.
+        std::function<std::string()>   readDiagnostics;  ///< Session diagnostics, computed only on request.
+        std::function<void()>          clearDiagnostics; ///< Clears the aggregate statistics.
+    };
+
     /// @brief Private session-bus connection dispatched on the Fcitx main loop.
     class LOTUS_EXPORT LotusRuntime {
       public:
@@ -53,16 +60,12 @@ namespace fcitx {
         /// @brief Build a reply to a method call. Ignore non-method messages.
         [[nodiscard]] DbusMessagePtr replyTo(DBusMessage* request) const;
 
-        /// @brief Supplies the snapshot at call time on the owning thread.
-        std::function<RuntimeStatus()> status;
-
-        /// @brief Session diagnostics, computed only on explicit request.
-        std::function<std::string()> readDiagnostics;
-        /// @brief Clear aggregate statistics on the main thread.
-        std::function<void()> clearDiagnostics;
+        /// @brief Replaces the answers to all methods.
+        void setHandlers(RuntimeHandlers handlers);
 
       private:
         DbusConnectionPtr connection_;
+        RuntimeHandlers   handlers_;
     };
 } // namespace fcitx
 

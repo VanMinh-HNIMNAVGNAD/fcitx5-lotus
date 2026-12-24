@@ -12,8 +12,8 @@
 int main() {
     using namespace fcitx;
     AutoSession          session;
-    const AutoSessionKey editor{"editor", "dbus", "display", "wayland-1", ":0"};
-    const AutoSessionKey temp{"ctx_1", "dbus", "display", "wayland-1", ":0"};
+    const AutoSessionKey editor{.program = "editor", .frontend = "dbus", .display = "display", .wayland = "wayland-1", .x11 = ":0"};
+    const AutoSessionKey temp{.program = "ctx_1", .frontend = "dbus", .display = "display", .wayland = "wayland-1", .x11 = ":0"};
     constexpr auto       all    = static_cast<DeliveryRoutes>(15);
     const auto           decide = [&](DeliveryRoutes connected, std::optional<LotusMode> pin = {}) {
         const auto history = session.observe(editor, connected);
