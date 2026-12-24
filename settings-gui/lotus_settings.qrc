@@ -86,6 +86,7 @@
         <file>qml/dialogs/AddKeymapDialog.qml</file>
         <file>qml/dialogs/AddWordDialog.qml</file>
         <file>qml/dialogs/MacroEditDialog.qml</file>
+        <file>qml/components/DeliveryDiagnostics.qml</file>
         <file>qml/pages/AboutPage.qml</file>
         <file>qml/pages/ApplicationsPage.qml</file>
         <file>qml/pages/BackupPage.qml</file>

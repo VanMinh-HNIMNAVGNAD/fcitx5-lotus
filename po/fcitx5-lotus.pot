@@ -502,6 +502,46 @@ msgstr ""
 msgid "Export Backup"
 msgstr ""
 
+#: settings-gui/qml/components/DeliveryDiagnostics.qml
+msgid "Session statistics are unavailable."
+msgstr ""
+
+#: settings-gui/qml/components/DeliveryDiagnostics.qml
+msgid "Could not clear session statistics."
+msgstr ""
+
+#: settings-gui/qml/components/DeliveryDiagnostics.qml
+msgid "Session statistics cleared."
+msgstr ""
+
+#: settings-gui/qml/components/DeliveryDiagnostics.qml
+msgid "Could not save the preview."
+msgstr ""
+
+#: settings-gui/qml/components/DeliveryDiagnostics.qml
+msgid "Preview saved."
+msgstr ""
+
+#: settings-gui/qml/components/DeliveryDiagnostics.qml
+msgid "Save session statistics"
+msgstr ""
+
+#: settings-gui/qml/components/DeliveryDiagnostics.qml
+msgid "Text replacement statistics"
+msgstr ""
+
+#: settings-gui/qml/components/DeliveryDiagnostics.qml
+msgid "Only session totals and timings are collected. The exported file contains exactly the JSON shown below."
+msgstr ""
+
+#: settings-gui/qml/components/DeliveryDiagnostics.qml
+msgid "%1 replacements · %2 missing replies · %3 dropped keys"
+msgstr ""
+
+#: settings-gui/qml/components/DeliveryDiagnostics.qml
+msgid "Preview statistics"
+msgstr ""
+
 #: settings-gui/qml/pages/AboutPage.qml:112
 #: settings-gui/qml/pages/AboutPage.qml:290
 msgid "Export Debug Information"

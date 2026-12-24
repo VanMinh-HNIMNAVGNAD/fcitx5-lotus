@@ -515,6 +515,46 @@ msgstr "Nội dung mở rộng"
 msgid "Export Backup"
 msgstr "Xuất sao lưu"
 
+#: settings-gui/qml/components/DeliveryDiagnostics.qml
+msgid "Session statistics are unavailable."
+msgstr "Hiện chưa xem được thống kê phiên này."
+
+#: settings-gui/qml/components/DeliveryDiagnostics.qml
+msgid "Could not clear session statistics."
+msgstr "Không thể xóa thống kê phiên này."
+
+#: settings-gui/qml/components/DeliveryDiagnostics.qml
+msgid "Session statistics cleared."
+msgstr "Đã xóa thống kê phiên này."
+
+#: settings-gui/qml/components/DeliveryDiagnostics.qml
+msgid "Could not save the preview."
+msgstr "Không thể lưu bản xem trước."
+
+#: settings-gui/qml/components/DeliveryDiagnostics.qml
+msgid "Preview saved."
+msgstr "Đã lưu bản xem trước."
+
+#: settings-gui/qml/components/DeliveryDiagnostics.qml
+msgid "Save session statistics"
+msgstr "Lưu thống kê phiên này"
+
+#: settings-gui/qml/components/DeliveryDiagnostics.qml
+msgid "Text replacement statistics"
+msgstr "Thống kê thay chữ"
+
+#: settings-gui/qml/components/DeliveryDiagnostics.qml
+msgid "Only session totals and timings are collected. The exported file contains exactly the JSON shown below."
+msgstr "Lotus chỉ thu thập số đếm và thời gian xử lý trong phiên này. Tệp xuất sẽ chứa đúng nội dung JSON hiển thị bên dưới."
+
+#: settings-gui/qml/components/DeliveryDiagnostics.qml
+msgid "%1 replacements · %2 missing replies · %3 dropped keys"
+msgstr "%1 lần thay chữ · %2 lần thiếu phản hồi · %3 phím bị bỏ"
+
+#: settings-gui/qml/components/DeliveryDiagnostics.qml
+msgid "Preview statistics"
+msgstr "Xem trước thống kê"
+
 #: settings-gui/qml/pages/AboutPage.qml:112
 #: settings-gui/qml/pages/AboutPage.qml:290
 msgid "Export Debug Information"
