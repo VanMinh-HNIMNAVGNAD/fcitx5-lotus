@@ -1417,3 +1417,6 @@ msgstr "Từ cần giữ nguyên"
 
 msgid "Separate words with commas. Letter case is preserved."
 msgstr "Ngăn cách các từ bằng dấu phẩy. Giữ nguyên chữ hoa và chữ thường."
+
+msgid "Fcitx5 is running, but Lotus settings are unavailable."
+msgstr "Fcitx5 đang chạy nhưng chưa truy cập được cài đặt Lotus."

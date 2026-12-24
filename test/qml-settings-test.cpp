@@ -55,6 +55,7 @@
 #include <string_view>
 #include <utility>
 
+void testSettingsStatus(SettingsBackend& backend, QObject& controller);
 void testUpgrade711(I18nBridge& i18n, const QString& dir);
 
 namespace {
@@ -1080,6 +1081,7 @@ int main(int argc, char* argv[]) {
         testOverlayDialogLayer(i18n, themeBridge, backend);
 
         testFactoryDefaults(backend);
+        testSettingsStatus(backend, *mockServer.controller());
         testAppModeOptions(backend);
         LotusDBusClient debugClient;
         check("seed diagnostic marker", debugClient.saveValues({{QStringLiteral("DateFormat"), QStringLiteral("SECRET_MARKER")}}));

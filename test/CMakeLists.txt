@@ -266,6 +266,7 @@ if(BUILD_QML_SETTING)
     add_executable(qml_settings_test
         qml-settings-test.cpp
         upgrade-711.cpp
+        settings-status.cpp
         ${PROJECT_SOURCE_DIR}/settings-gui/lotus_settings.qrc
         ${PROJECT_SOURCE_DIR}/settings-gui/cpp/settings_backend.cpp
         ${PROJECT_SOURCE_DIR}/settings-gui/cpp/typing_preview.cpp

@@ -1388,3 +1388,6 @@ msgstr ""
 
 msgid "Separate words with commas. Letter case is preserved."
 msgstr ""
+
+msgid "Fcitx5 is running, but Lotus settings are unavailable."
+msgstr ""
