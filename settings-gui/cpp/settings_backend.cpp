@@ -1449,6 +1449,7 @@ void SettingsBackend::rebuildCachedDictionaryWords() {
 
 void SettingsBackend::cancelAll() {
     cancelMacroImport();
+    cancelProfile();
     values_           = initialValues_;
     appRules_         = initialAppRules_;
     macros_           = initialMacros_;
@@ -2552,11 +2553,10 @@ bool SettingsBackend::importBackup(const QString& fileUrl, const QVariantMap& co
     return restoreBackup(doc.object(), components);
 }
 
-bool SettingsBackend::restoreBackup(const QJsonObject& obj, const QVariantMap& components) {
+bool SettingsBackend::validateBackup(const QJsonObject& obj, const QVariantMap& components, QStringList& words, QStringList& pending) {
     const bool        wantConfig = components.value(QStringLiteral("config")).toBool();
     const bool        wantDict   = components.value(QStringLiteral("dictionary")).toBool();
     const auto        config     = obj.value(QStringLiteral("config"));
-    QStringList       words;
     if (!supportedBackup(obj) || (wantConfig && (!config.isObject() || !validBackupConfig(config.toObject().toVariantMap()))) ||
         (wantDict && !decodeDictionary(obj.value(QStringLiteral("dictionary")), words))) {
         emit toastRequested(translate("Invalid backup file"));
@@ -2564,7 +2564,6 @@ bool SettingsBackend::restoreBackup(const QJsonObject& obj, const QVariantMap& c
     }
 
     // Validate every selected section before the first disk or D-Bus write.
-    QStringList pending;
     if (wantDict) {
         pending.append(translate("Custom Dictionary"));
     }
@@ -2595,11 +2594,27 @@ bool SettingsBackend::restoreBackup(const QJsonObject& obj, const QVariantMap& c
         return false;
     }
 
+    return true;
+}
+
+bool SettingsBackend::restoreBackup(const QJsonObject& obj, const QVariantMap& components, bool report) {
+    QStringList words;
+    QStringList pending;
+    if (!validateBackup(obj, components, words, pending)) {
+        return false;
+    }
+    const bool wantConfig = components.value(QStringLiteral("config")).toBool();
+    const bool wantDict   = components.value(QStringLiteral("dictionary")).toBool();
+    const auto config     = obj.value(QStringLiteral("config"));
+
     QStringList saved;
     auto        finish = [&](bool ok) {
         rebuildModeList();
         recomputeDerivedState();
         emit stateChanged();
+        if (!report) {
+            return ok;
+        }
         if (ok) {
             emit toastRequested(translate("Backup restored"));
         } else {

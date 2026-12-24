@@ -31,6 +31,8 @@ namespace lotus {
 class SettingsBackend : public QObject {
     Q_OBJECT
     Q_PROPERTY(QVariantMap runtimeStatus READ runtimeStatus NOTIFY runtimeStatusChanged)
+    Q_PROPERTY(QStringList profileNames READ profileNames NOTIFY profilesChanged)
+    Q_PROPERTY(bool profileRecoveryPending READ profileRecoveryPending NOTIFY profilesChanged)
     Q_PROPERTY(bool fcitxOffline READ fcitxOffline NOTIFY stateChanged)
     Q_PROPERTY(bool hasUnsavedChanges READ hasUnsavedChanges NOTIFY stateChanged)
     Q_PROPERTY(bool hasValidationErrors READ hasValidationErrors NOTIFY stateChanged)
@@ -131,6 +133,23 @@ class SettingsBackend : public QObject {
     Q_INVOKABLE void                             upsertKeymap(const QString& key, const QString& actionCode);
     Q_INVOKABLE void                             removeKeymap(const QString& key);
 
+    /** @brief List saved local profiles. */
+    [[nodiscard]] QStringList profileNames() const;
+    /** @brief Check for an unfinished profile switch across restarts. */
+    [[nodiscard]] bool profileRecoveryPending() const;
+    /** @brief Save current settings and rules with explicitly selected optional sections. */
+    Q_INVOKABLE bool createProfile(const QString& name, const QVariantMap& optional);
+    /** @brief Duplicate a saved profile without querying the live addon. */
+    Q_INVOKABLE bool cloneProfile(const QString& source, const QString& name);
+    /** @brief Atomically rename a saved profile without overwriting another profile. */
+    Q_INVOKABLE bool renameProfile(const QString& source, const QString& name);
+    /** @brief Compare an existing profile with live settings. Empty name selects interrupted recovery. */
+    Q_INVOKABLE QVariantMap previewProfile(const QString& name);
+    /** @brief Apply only the last reviewed snapshot and roll back partial writes. */
+    Q_INVOKABLE bool applyProfile();
+    /** @brief Invalidate a pending preview without applying changes. */
+    Q_INVOKABLE void cancelProfile();
+
     Q_INVOKABLE QStringList                      backupDrafts(const QVariantMap& components) const;
     Q_INVOKABLE bool                             exportBackup(const QString& fileUrl, const QVariantMap& components);
     Q_INVOKABLE [[nodiscard]] QVariantMap        inspectBackup(const QString& fileUrl) const;
@@ -143,6 +162,7 @@ class SettingsBackend : public QObject {
   signals:
     void runtimeStatusChanged();
     void statusPollFinished();
+    void profilesChanged();
     void stateChanged();
     void toastRequested(const QString& message);
     void interfaceLanguageChanged(bool vietnamese);
@@ -173,7 +193,11 @@ class SettingsBackend : public QObject {
     void                                     loadAppRules(const QVariantList& items);
     void                                     loadMacros(const QVariantList& items);
     bool                                     captureBackup(const QVariantMap& components, QJsonObject& root);
-    bool                                     restoreBackup(const QJsonObject& obj, const QVariantMap& components);
+    bool                                     validateBackup(const QJsonObject& obj, const QVariantMap& components, QStringList& words, QStringList& pending);
+    bool                                     restoreBackup(const QJsonObject& obj, const QVariantMap& components, bool report = true);
+    bool                                     captureProfile(const QVariantMap& parts, QJsonObject& snapshot);
+    bool                                     saveProfile(const QString& name, const QString& source, bool rename, const QJsonObject& snapshot);
+    QStringList                              profileDifferences(const QJsonObject& before, const QJsonObject& after) const;
     bool                                     validBackupConfig(const QVariantMap& config) const;
     void                                     loadDictionary();
     void                                     loadKeymaps(const QVariantList& items);
@@ -228,6 +252,9 @@ class SettingsBackend : public QObject {
 
     QVariantMap                              values_;
     QVariantMap                              initialValues_;
+    QString                                  previewProfileName_;
+    QJsonObject                              previewProfileBefore_;
+    QJsonObject                              previewProfileTarget_;
 
     QVariantList                             modeList_;
     QVariantList                             appRules_;
