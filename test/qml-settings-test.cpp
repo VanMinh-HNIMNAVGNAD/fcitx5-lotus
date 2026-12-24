@@ -55,6 +55,7 @@
 #include <string_view>
 #include <utility>
 
+void testMacroTransfer(SettingsBackend& backend, const QString& directory);
 void testSettingsStatus(SettingsBackend& backend, QObject& controller);
 void testUpgrade711(I18nBridge& i18n, const QString& dir);
 
@@ -1130,6 +1131,7 @@ int main(int argc, char* argv[]) {
         testKeyAndHotkeyFormatting();
         testDuplicateShortcutValidation(backend);
         testMacros(backend);
+        testMacroTransfer(backend, tempDir.path());
         testDictionary(backend);
         const auto beforePreview = backend.values();
         check("Telex preedit", backend.previewTyping(QStringLiteral("tieengs"), QStringLiteral("Telex")).value(QStringLiteral("preedit")) == QStringLiteral("tiếng"));

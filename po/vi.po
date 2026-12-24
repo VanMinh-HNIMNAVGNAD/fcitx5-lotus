@@ -1495,3 +1495,54 @@ msgstr "Phím được chuyển tiếp nguyên trạng."
 
 msgid "Mode selection reason"
 msgstr "Lý do chọn chế độ"
+
+msgid "Import macros"
+msgstr "Nhập macro"
+
+msgid "Export macros"
+msgstr "Xuất macro"
+
+msgid "Keep both"
+msgstr "Giữ cả hai"
+
+msgid "Replace"
+msgstr "Thay thế"
+
+msgid "Skip"
+msgstr "Bỏ qua"
+
+msgid "Duplicate keys in the same application"
+msgstr "Khóa trùng trong cùng ứng dụng"
+
+msgid "Skip incoming duplicates"
+msgstr "Bỏ qua macro nhập trùng khóa"
+
+msgid "Keep both with a numeric suffix"
+msgstr "Giữ cả hai và thêm số vào cuối khóa mới"
+
+msgid "Replace existing macros"
+msgstr "Thay thế macro hiện có"
+
+msgid "Add to draft"
+msgstr "Thêm vào bản nháp"
+
+msgid "Choose a .csv or .json file."
+msgstr "Chọn tệp .csv hoặc .json."
+
+msgid "Correct invalid macros before exporting."
+msgstr "Sửa macro không hợp lệ trước khi xuất."
+
+msgid "Macros exported."
+msgstr "Đã xuất macro."
+
+msgid "Could not save macros."
+msgstr "Không lưu được macro."
+
+msgid "Invalid macro data on line %1."
+msgstr "Dữ liệu macro không hợp lệ ở dòng %1."
+
+msgid "Choose how to handle duplicate keys."
+msgstr "Chọn cách xử lý khóa trùng."
+
+msgid "Macros changed. Preview the import again."
+msgstr "Macro đã thay đổi. Hãy xem trước dữ liệu nhập lần nữa."

@@ -135,8 +135,10 @@ add_lotus_unit_test(lotus_key_processor key_processor lotus-key-processor-test.c
 add_lotus_unit_test(lotus_golden_smoke golden_smoke lotus-golden-smoke.cpp "unit;lotus;golden")
 add_lotus_unit_test(numeric_macro_case_preservation numeric_macro_case numeric-macro-case-preservation.cpp "unit;macro")
 
+target_sources(lotus_unit_tests PRIVATE ${PROJECT_SOURCE_DIR}/settings-gui/cpp/macro-file.cpp)
 add_lotus_unit_test(developer_mode developer_mode developer-mode.cpp "unit;lotus;bilingual")
 add_lotus_unit_test(restore_word restore_word restore-word.cpp "unit;lotus;bilingual")
+add_lotus_unit_test(macro_file macro_file macro-file.cpp "unit;lotus;macro")
 add_lotus_unit_test(prefix_macros prefix_macros prefix-macros.cpp "unit;lotus;macro")
 add_lotus_unit_test(scoped_macros scoped_macros scoped-macros.cpp "unit;lotus;macro")
 
@@ -270,6 +272,9 @@ if(BUILD_QML_SETTING)
         qml-settings-test.cpp
         upgrade-711.cpp
         settings-status.cpp
+        macro-transfer.cpp
+        ${PROJECT_SOURCE_DIR}/settings-gui/cpp/macro-file.cpp
+        ${PROJECT_SOURCE_DIR}/settings-gui/cpp/macro-transfer.cpp
         ${PROJECT_SOURCE_DIR}/settings-gui/lotus_settings.qrc
         ${PROJECT_SOURCE_DIR}/settings-gui/cpp/settings_backend.cpp
         ${PROJECT_SOURCE_DIR}/settings-gui/cpp/typing_preview.cpp

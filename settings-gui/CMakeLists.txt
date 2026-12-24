@@ -13,6 +13,8 @@ set(LOTUS_SETTINGS_SOURCES
     cpp/settings_backend.h
     cpp/settings_backend.cpp
     cpp/typing_preview.cpp
+    cpp/macro-file.cpp
+    cpp/macro-transfer.cpp
     lotus_settings.qrc
 )
 
