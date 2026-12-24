@@ -10,6 +10,7 @@ endif()
 add_library(lotus_engine STATIC
     case_map.cpp
     composition.cpp
+    developer-mode.cpp
     dictionary.cpp
     encoder.cpp
     engine.cpp

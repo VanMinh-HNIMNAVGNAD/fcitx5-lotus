@@ -135,6 +135,8 @@ add_lotus_unit_test(lotus_key_processor key_processor lotus-key-processor-test.c
 add_lotus_unit_test(lotus_golden_smoke golden_smoke lotus-golden-smoke.cpp "unit;lotus;golden")
 add_lotus_unit_test(numeric_macro_case_preservation numeric_macro_case numeric-macro-case-preservation.cpp "unit;macro")
 
+add_lotus_unit_test(developer_mode developer_mode developer-mode.cpp "unit;lotus;bilingual")
+
 add_executable(bilingual bilingual.cpp)
 target_link_libraries(bilingual PRIVATE Lotus::Engine)
 target_compile_definitions(bilingual PRIVATE LOTUS_TEST_GOLDEN_DIR="${PROJECT_SOURCE_DIR}/test/golden")
@@ -143,6 +145,9 @@ foreach(split development evaluation)
         add_test(NAME bilingual_${split}_${method} COMMAND bilingual
             ${CMAKE_CURRENT_SOURCE_DIR}/bilingual/${split}.tsv ${method} ${PROJECT_SOURCE_DIR}/data/dictionaries/vietnamese.cm.dict)
         set_tests_properties(bilingual_${split}_${method} PROPERTIES LABELS "unit;lotus;bilingual" TIMEOUT 20)
+        add_test(NAME bilingual_developer_${split}_${method} COMMAND bilingual
+            ${CMAKE_CURRENT_SOURCE_DIR}/bilingual/${split}.tsv ${method} ${PROJECT_SOURCE_DIR}/data/dictionaries/vietnamese.cm.dict --developer)
+        set_tests_properties(bilingual_developer_${split}_${method} PROPERTIES LABELS "unit;lotus;bilingual" TIMEOUT 20)
     endforeach()
 endforeach()
 

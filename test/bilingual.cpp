@@ -11,7 +11,7 @@
 #include <memory>
 
 int main(int argc, char** argv) {
-    if (argc != 4) {
+    if (argc != 4 && (argc != 5 || std::string_view(argv[4]) != "--developer")) {
         return 1;
     }
     const auto    rows  = readGolden(argv[1]);
@@ -31,6 +31,7 @@ int main(int argc, char** argv) {
         lotus::KeyProcessor processor(lotus::cachedInputMethod(telex ? lotus::InputMethodId::Telex : lotus::InputMethodId::Vni), true);
         processor.setDictionary(dictionary);
         lotus::Options options;
+        options.developerMode    = argc == 5;
         options.autoNonVnRestore = fields[1] == "yes";
         options.w2u              = lotus::W2uMode::NonStart;
         options.bracketTransform = lotus::BracketTransformMode::Disabled;

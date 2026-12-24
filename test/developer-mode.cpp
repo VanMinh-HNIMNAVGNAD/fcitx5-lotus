@@ -23,7 +23,7 @@ namespace {
     }
 } // namespace
 
-int main() {
+int run_developer_mode() {
     lotus::KeyProcessor processor(lotus::cachedInputMethod(lotus::InputMethodId::Telex), true);
     lotus::Options      options;
     options.autoNonVnRestore = false;

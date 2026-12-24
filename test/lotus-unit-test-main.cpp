@@ -26,6 +26,7 @@ int run_macro_dictionary();
 int run_key_processor();
 int run_golden_smoke();
 int run_numeric_macro_case();
+int run_developer_mode();
 
 int main(int argc, char** argv) {
     struct Test {
@@ -48,6 +49,7 @@ int main(int argc, char** argv) {
         Test{.name = "key_processor", .fn = run_key_processor},
         Test{.name = "golden_smoke", .fn = run_golden_smoke},
         Test{.name = "numeric_macro_case", .fn = run_numeric_macro_case},
+        Test{.name = "developer_mode", .fn = run_developer_mode},
     };
 
     const std::span<char* const> args(argv, static_cast<std::size_t>(argc));
