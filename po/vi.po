@@ -1459,3 +1459,9 @@ msgstr "Khóa này đã có trong phạm vi đã chọn."
 
 msgid "This addon cannot save application macros."
 msgstr "Phiên bản Lotus này chưa hỗ trợ lưu macro theo ứng dụng."
+
+msgid "Semicolon macros"
+msgstr "Macro có tiền tố dấu chấm phẩy"
+
+msgid "Expand keys such as ;mail at the start of a word."
+msgstr "Mở rộng các khóa như ;mail ở đầu từ."

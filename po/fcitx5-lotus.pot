@@ -1430,3 +1430,9 @@ msgstr ""
 
 msgid "This addon cannot save application macros."
 msgstr ""
+
+msgid "Semicolon macros"
+msgstr ""
+
+msgid "Expand keys such as ;mail at the start of a word."
+msgstr ""

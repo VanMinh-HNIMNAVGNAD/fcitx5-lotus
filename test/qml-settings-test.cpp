@@ -231,6 +231,7 @@ namespace {
             makeItem(QStringLiteral("DeveloperApps"), QStringLiteral("String"), QStringLiteral("Application IDs"), QString(), {}),
             makeItem(QStringLiteral("DeveloperExceptions"), QStringLiteral("String"), QStringLiteral("Words to keep unchanged"), QString(), {}),
             makeItem(QStringLiteral("EnableScopedMacros"), QStringLiteral("Boolean"), QStringLiteral("Application macros"), false, {}),
+            makeItem(QStringLiteral("EnableMacroPrefix"), QStringLiteral("Boolean"), QStringLiteral("Semicolon macros"), false, {}),
             makeItem(QStringLiteral("EnableMacro"), QStringLiteral("Boolean"), QStringLiteral("Enable Macros"), true, {}),
             makeItem(QStringLiteral("CapitalizeMacro"), QStringLiteral("Boolean"), QStringLiteral("Match Case"), true, {}),
             makeItem(QStringLiteral("EnableMacroInOffMode"), QStringLiteral("Boolean"), QStringLiteral("Off-Mode Macros"), false, {}),
@@ -578,6 +579,8 @@ namespace {
         check("isValidMacroKey rejects hyphen", !SettingsBackend::isValidMacroKey(QStringLiteral("a-b")));
         check("isValidMacroKey rejects underscore", !SettingsBackend::isValidMacroKey(QStringLiteral("a_b")));
         check("isValidMacroKey rejects punctuation", !SettingsBackend::isValidMacroKey(QStringLiteral("a!")));
+        check("optional leading semicolon", SettingsBackend::isValidMacroKey(QStringLiteral(";mail")) && !SettingsBackend::isValidMacroKey(QStringLiteral(";")) &&
+                  !SettingsBackend::isValidMacroKey(QStringLiteral("m;ail")) && !SettingsBackend::isValidMacroKey(QStringLiteral(";;mail")));
 
         backend.upsertMacro({}, QStringLiteral("123"), QStringLiteral("Global"));
         for (const auto& id : {QStringLiteral("code"), QStringLiteral("browser")}) {

@@ -137,6 +137,7 @@ add_lotus_unit_test(numeric_macro_case_preservation numeric_macro_case numeric-m
 
 add_lotus_unit_test(developer_mode developer_mode developer-mode.cpp "unit;lotus;bilingual")
 add_lotus_unit_test(restore_word restore_word restore-word.cpp "unit;lotus;bilingual")
+add_lotus_unit_test(prefix_macros prefix_macros prefix-macros.cpp "unit;lotus;macro")
 add_lotus_unit_test(scoped_macros scoped_macros scoped-macros.cpp "unit;lotus;macro")
 
 add_executable(bilingual bilingual.cpp)

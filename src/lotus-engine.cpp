@@ -682,6 +682,7 @@ namespace fcitx {
         if (state->lotusEngine_) {
             const bool scoped = *config_.enableScopedMacros && activeContext_.get() == ic && ic->hasFocus();
             state->lotusEngine_->setMacroApplication(scoped ? std::string_view(activeProgram_) : std::string_view{});
+            state->lotusEngine_->options().macroPrefix = *config_.enableMacroPrefix;
         }
         state->keyEvent(keyEvent);
     }

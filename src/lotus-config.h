@@ -206,6 +206,7 @@ namespace fcitx {
                                                                                                         BracketTransformMode::Disabled};
 
         Option<bool>  enableScopedMacros{this, "EnableScopedMacros", _("Application macros"), false};
+        Option<bool>  enableMacroPrefix{this, "EnableMacroPrefix", _("Semicolon macros"), false};
         Option<bool>  enableRestoreWord{this, "EnableRestoreWord", _("Restore the current word"), false};
         KeyListOption restoreWordKey{this, "RestoreWordKey", _("Restore word shortcut"), {}, KeyListConstrain({KeyConstrainFlag::AllowModifierLess})};
         Option<bool>        developerMode{this, "DeveloperMode", _("Developer Mode"), false};
