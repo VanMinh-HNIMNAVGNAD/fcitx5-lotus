@@ -12,6 +12,7 @@ set(LOTUS_SETTINGS_SOURCES
     cpp/dbus_client.cpp
     cpp/settings_backend.h
     cpp/settings_backend.cpp
+    cpp/settings-macros.cpp
     cpp/settings-app-rules.cpp
     cpp/settings-backup.h
     cpp/settings-backup.cpp
