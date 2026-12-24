@@ -151,6 +151,7 @@ namespace fcitx {
             recoverReplacement(result);
             return;
         }
+        engine_.recordRoute(DeliveryRoute::Uinput);
         // The server waits preDelay before its first deletion. Publish the
         // Smooth anchor only after the socket accepted the request.
         if (currentMode() == LotusMode::Smooth && !anchorSent_) {
@@ -723,6 +724,7 @@ namespace fcitx {
         // force use deleteSurroundingText func
         if (isLibreoffice_) {
             flushCommitBatchNow();
+            engine_.recordRoute(DeliveryRoute::Surrounding);
             const int delSize = static_cast<int>(diffPart.deletedPart.size());
             if (delSize > 0) {
                 ic_.deleteSurroundingText(-delSize, delSize);
@@ -834,6 +836,7 @@ namespace fcitx {
                                                }
                                            });
                                        })) {
+                engine_.recordRoute(DeliveryRoute::AppHook);
                 return;
             }
             LOTUS_DEBUG("apphook: queue rejected pid=" + std::to_string(hookPid) + ", using fallback");
@@ -854,10 +857,12 @@ namespace fcitx {
                 const std::string wlrLog  = "wlr-virtual-keyboard: sent " + std::to_string(burstCount) + " backspaces, bytes=" + std::to_string(addedUtf8.size());
                 if (preDelay > 0) {
                     wlr.runAfter(static_cast<int>(preDelay), emitNow);
+                    engine_.recordRoute(DeliveryRoute::Wayland);
                     LOTUS_INFO(wlrLog);
                     return;
                 }
                 if (emitNow()) {
+                    engine_.recordRoute(DeliveryRoute::Wayland);
                     LOTUS_INFO(wlrLog);
                     return;
                 }
@@ -874,10 +879,12 @@ namespace fcitx {
                 const std::string x11Log  = "x11-keyboard: sent " + std::to_string(burstCount) + " backspaces, bytes=" + std::to_string(addedUtf8.size());
                 if (preDelay > 0) {
                     x11.runAfter(static_cast<int>(preDelay), emitNow);
+                    engine_.recordRoute(DeliveryRoute::X11);
                     LOTUS_INFO(x11Log);
                     return;
                 }
                 if (emitNow()) {
+                    engine_.recordRoute(DeliveryRoute::X11);
                     LOTUS_INFO(x11Log);
                     return;
                 }
@@ -961,8 +968,18 @@ namespace fcitx {
 
     bool LotusState::injectEchoBurst(size_t count) {
         switch (injectionBackend_) {
-            case InjectionBackend::WlrVirtualKeyboard: return LotusWlrVirtualKeyboard::instance().emit(static_cast<int>(count), "", false);
-            case InjectionBackend::X11Test: return LotusX11Keyboard::instance().emit(static_cast<int>(count), "", static_cast<int>(burstIntervalMs_), false);
+            case InjectionBackend::WlrVirtualKeyboard:
+                if (LotusWlrVirtualKeyboard::instance().emit(static_cast<int>(count), "", false)) {
+                    engine_.recordRoute(DeliveryRoute::Wayland);
+                    return true;
+                }
+                return false;
+            case InjectionBackend::X11Test:
+                if (LotusX11Keyboard::instance().emit(static_cast<int>(count), "", static_cast<int>(burstIntervalMs_), false)) {
+                    engine_.recordRoute(DeliveryRoute::X11);
+                    return true;
+                }
+                return false;
             case InjectionBackend::None: break;
         }
         return false;
@@ -1058,6 +1075,7 @@ namespace fcitx {
         // Both currently delete exactly one code point; normal typing uses
         // separate mode-specific handlers.
         if (currentMode() == LotusMode::SurroundingText) {
+            engine_.recordRoute(DeliveryRoute::Surrounding);
             ic_.deleteSurroundingText(-1, 1);
             lotus::fcitx_text::commit(&ic_, diffPart.addedPart, lastCommitTime_);
         } else { // Uinput, Smooth, Preedit, etc.
@@ -1282,6 +1300,7 @@ namespace fcitx {
                 const size_t charsToDelete = diffPart.deletedPart.size();
 
                 if (charsToDelete > 0) {
+                    engine_.recordRoute(DeliveryRoute::Surrounding);
                     ic->deleteSurroundingText(-static_cast<int>(charsToDelete), static_cast<int>(charsToDelete));
                 }
 
@@ -1380,6 +1399,7 @@ namespace fcitx {
                     if (surrounding.isValid()) {
                         const size_t oldLen = oldPreBuffer_.size();
                         if (oldLen > 0) {
+                            engine_.recordRoute(DeliveryRoute::Surrounding);
                             ic_.deleteSurroundingText(-static_cast<int>(oldLen), static_cast<int>(oldLen));
                         }
                         lotus::fcitx_text::commit(&ic_, commitStr, lastCommitTime_);

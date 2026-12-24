@@ -283,6 +283,36 @@ namespace fcitx {
         LOTUS_INFO("Engine destroyed.");
     }
 
+    void LotusEngine::startStatusService() {
+        runtime_.status = [this] {
+            auto* ic = activeContext_.get();
+            const bool focused = ic && ic->hasFocus() && !ic->capabilityFlags().testAny(CapabilityFlag::Password);
+            const auto selected = focused ? getAppRule(activeProgram_) : config_.mode.value();
+            const bool available = kbSender_.writable();
+            const bool unavailable = isUinputMode(selected) && !available && (!focused || !stateFor(ic)->injectionUsable());
+            return RuntimeStatus{.selectedMode = selected, .activeMode = currentMode(), .backend = lastRoute_, .uinputAvailable = available,
+                                 .reason = unavailable ? "unavailable" : ""};
+        };
+        const auto reconnect = [this] {
+            runtimeRetry_ = instance_.eventLoop().addTimeEvent(CLOCK_MONOTONIC, now(CLOCK_MONOTONIC) + 5000000, 0, [this](EventSourceTime*, uint64_t) {
+                startStatusService();
+                return false;
+            });
+        };
+        const int fd = runtime_.open();
+        if (fd < 0) {
+            reconnect();
+            return;
+        }
+        runtimeIO_ = instance_.eventLoop().addIOEvent(fd, IOEventFlag::In, [this, reconnect](EventSourceIO*, int, IOEventFlags) {
+            if (!runtime_.process()) {
+                runtimeIO_.reset();
+                reconnect();
+            }
+            return true;
+        });
+    }
+
     void LotusEngine::scheduleOnMainThread(std::function<void()> task) {
         appRuleDispatcher_.schedule(std::move(task));
     }

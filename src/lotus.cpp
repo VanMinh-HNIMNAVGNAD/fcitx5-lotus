@@ -29,7 +29,9 @@ namespace fcitx {
         AddonInstance* create(AddonManager* manager) override {
             lotus::i18n::configureFromAddonConfig();
             registerDomain("fcitx5-lotus", FCITX_INSTALL_LOCALEDIR);
-            return new LotusEngine(manager->instance()); // NOLINT
+            auto engine = std::make_unique<LotusEngine>(manager->instance());
+            engine->startStatusService();
+            return engine.release();
         }
     };
 

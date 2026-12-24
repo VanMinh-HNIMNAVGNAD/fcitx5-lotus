@@ -32,6 +32,7 @@
 #include <fcitx-utils/keysym.h>
 #include "common-export.h"
 #include "lotus-kb-sender.h"
+#include "lotus-runtime.h"
 #include "apphook/lotus-apphook-server.h"
 
 // Owned through shared/unique pointers, so the full types stay in the .cpp files.
@@ -83,6 +84,14 @@ namespace fcitx {
          * @return True when the mouse watcher is connected or the keyboard socket is open.
          */
         [[nodiscard]] bool uinputServerAvailable() const;
+
+        /// @brief Export status on the session bus for the actual addon.
+        void startStatusService();
+
+        /// @brief Record the last accepted replacement route, without any client data.
+        void recordRoute(DeliveryRoute route) {
+            lastRoute_ = route;
+        }
 
         /**
          * @brief Returns the Lotus state of an input context.
@@ -269,6 +278,10 @@ namespace fcitx {
         lotusAppRules                                        appRulesTables_;
 
         KbSender                                             kbSender_;
+        DeliveryRoute                                        lastRoute_ = DeliveryRoute::None;
+        LotusRuntime                                         runtime_;
+        std::unique_ptr<EventSourceIO>                       runtimeIO_;
+        std::unique_ptr<EventSourceTime>                     runtimeRetry_;
         FactoryFor<LotusState>                               factory_;
 
         std::unique_ptr<SimpleAction>                        charsetAction_;
