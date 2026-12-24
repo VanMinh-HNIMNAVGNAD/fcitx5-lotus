@@ -181,9 +181,11 @@ class SettingsBackend : public QObject {
         QString icon;
     };
 
+    static int                               asInt(const QVariant& val, int fallback = 0);
     QString                                  translate(const char* text) const;
     [[nodiscard]] QString                    translate(const QString& text) const;
 
+    bool                                     saveAppRules(QStringList& savedSections);
     bool                                     saveDictionary(const QStringList& words);
     bool                                     syncConfig(const QVariantMap& config);
     void                                     updateDictionaryState();
