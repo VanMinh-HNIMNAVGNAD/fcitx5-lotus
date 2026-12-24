@@ -221,6 +221,7 @@ add_lotus_headless_test(TARGET auto_session SOURCES auto-session.cpp LABELS "uni
 add_lotus_headless_test(TARGET auto_context SOURCES auto-context.cpp LABELS "integration;auto;focus" USES_KB_SOCKET)
 add_lotus_headless_test(TARGET delivery_benchmark SOURCES delivery-benchmark.cpp LABELS "integration;benchmark" USES_KB_SOCKET)
 set_tests_properties(delivery_benchmark PROPERTIES TIMEOUT 120)
+add_lotus_headless_test(TARGET delay_study SOURCES delay-study.cpp LABELS "unit;diagnostics;auto")
 add_lotus_headless_test(TARGET delivery_diagnostics SOURCES delivery-diagnostics.cpp LABELS "unit;diagnostics")
 add_lotus_headless_test(TARGET diagnostics_addon SOURCES diagnostics-addon.cpp LABELS "integration;diagnostics" USES_KB_SOCKET)
 add_lotus_headless_test(TARGET runtime_status SOURCES runtime-status.cpp LABELS "unit;dbus")

@@ -401,6 +401,7 @@ namespace fcitx {
     }
 
     void LotusEngine::populateConfig() {
+        diagnostics_.enableDelayStudy(*config_.studyPostDelay);
         if (!*config_.autoMode || !*config_.rememberAutoMode) {
             autoSession_.clear();
         }
@@ -935,6 +936,7 @@ namespace fcitx {
 
         if (state->replacementDeadlineMs_ != 0) {
             state->lastDeactivateTime_    = nowMs();
+            state->measurement_.delay.epoch = 0;
             state->deletionInterruptedAt_ = state->lastDeactivateTime_;
             LOTUS_INFO("Replacement interrupted by focus out: " << state->replacementProgress());
             return;

@@ -17,7 +17,7 @@ namespace {
     constexpr size_t kSamples = 1000;
     using Clock = std::chrono::steady_clock;
 
-    bool measure(fcitx::LotusEngine& engine, const fcitx::InputMethodEntry& entry, TestInputContext& context, KbSocketListener& peer, bool smooth, int run) {
+    bool measure(fcitx::LotusEngine& engine, const fcitx::InputMethodEntry& entry, TestInputContext& context, KbSocketListener& peer, bool smooth, bool study, int run) {
         std::array<int64_t, kSamples> elapsed{};
         for (auto& latency : elapsed) {
             std::u32string text;
@@ -58,7 +58,7 @@ namespace {
             }
         }
         std::ranges::sort(elapsed);
-        std::printf("synthetic-uinput mode=%s run=%d n=%zu median_ns=%lld p95_ns=%lld mismatches=0\n", smooth ? "Smooth" : "SuperSmooth", run, elapsed.size(),
+        std::printf("synthetic-uinput mode=%s study=%d run=%d n=%zu median_ns=%lld p95_ns=%lld mismatches=0\n", smooth ? "Smooth" : "SuperSmooth", static_cast<int>(study), run, elapsed.size(),
                     static_cast<long long>(elapsed[kSamples / 2 - 1]), static_cast<long long>(elapsed[95 * kSamples / 100 - 1]));
         return true;
     }
@@ -73,20 +73,29 @@ int main() {
     TestInstance fixture;
     fcitx::LotusEngine engine(&fixture.instance);
     fcitx::InputMethodEntry entry("lotus", "Lotus", "vi", "lotus");
-    for (bool smooth : {false, true}) {
-        fcitx::RawConfig config;
-        config.setValueByPath("Mode", smooth ? "Uinput (Smooth)" : "Uinput (Super Smooth)");
-        config.setValueByPath("InputMethod", "Telex");
-        config.setValueByPath("PreferVirtualKeyboard", "False");
-        engine.setConfig(config);
-        TestInputContext context(&fixture.instance);
-        gainFocus(engine, entry, context);
-        for (int run = 1; run <= 3; ++run) {
-            if (!measure(engine, entry, context, listener, smooth, run)) {
-                return 1;
+    for (bool study : {false, true}) {
+        for (bool smooth : {false, true}) {
+            fcitx::RawConfig config;
+            config.setValueByPath("Mode", smooth ? "Uinput (Smooth)" : "Uinput (Super Smooth)");
+            config.setValueByPath("InputMethod", "Telex");
+            config.setValueByPath("PreferVirtualKeyboard", "False");
+            config.setValueByPath("AutoMode", "False");
+            config.setValueByPath("RememberAutoMode", "False");
+            config.setValueByPath("StudyPostDelay", study ? "True" : "False");
+            engine.setConfig(config);
+            engine.diagnostics().clear();
+            TestInputContext context(&fixture.instance);
+            gainFocus(engine, entry, context);
+            for (int run = 1; run <= 3; ++run) {
+                if (!measure(engine, entry, context, listener, smooth, study, run)) {
+                    return 1;
+                }
             }
+            const auto snapshot = engine.diagnostics().json();
+            check("all replacements confirmed", snapshot.find(R"("replacements":3000,"completed":3000,)") != std::string::npos);
+            check("shadow comparison does not change the route", (snapshot.find(R"("postDelayStudy":{"samples":3000,)") != std::string::npos) == study);
+            loseFocus(engine, entry, context);
         }
-        loseFocus(engine, entry, context);
     }
     return checkExitCode();
 }

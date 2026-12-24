@@ -192,6 +192,7 @@ namespace fcitx {
     FCITX_CONFIGURATION(
         lotusConfig,
 
+        Option<bool> studyPostDelay{this, "StudyPostDelay", _("Compare post delays without applying changes"), false};
         Option<bool> rememberAutoMode{this, "RememberAutoMode", _("Remember stable modes for this session"), false};
         Option<bool> autoMode{this, "AutoMode", _("Automatic typing mode"), false};
         OptionWithAnnotation<LotusMode, LotusModeI18NAnnotation>   mode{this, "Mode", _("Mode"), LotusMode::Preedit};

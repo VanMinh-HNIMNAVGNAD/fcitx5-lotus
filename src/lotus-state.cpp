@@ -640,6 +640,9 @@ namespace fcitx {
             }
             if (currentBackspaceCount_ < expectedBackspaces_) {
                 currentBackspaceCount_ += 1;
+                if (measurement_.delay.epoch != 0) {
+                    measurement_.delay.echo(nowMs());
+                }
                 if (commitPipeline_ == CommitPipelineState::SendKeyEvents) {
                     const int64_t echoNow = nowMs();
                     int64_t       gap     = 0;
@@ -664,6 +667,9 @@ namespace fcitx {
                 // processing key presses while it elapses.
                 const int configuredPostMs = clampDelay(appRuleSetting_.postDelay > 0 ? appRuleSetting_.postDelay : *engine_.config().defaultPostDelay);
                 const int postMs           = adaptivePostDelayMs(configuredPostMs);
+                if (measurement_.delay.epoch != 0) {
+                    measurement_.delay.postMs = postMs;
+                }
                 if (postMs != configuredPostMs) {
                     LOTUS_DEBUG("Adaptive post delay: configured=" << configuredPostMs << " echo_gap=" << echoGapMs_ << " used=" << postMs);
                 }
@@ -792,6 +798,9 @@ namespace fcitx {
             static_cast<uint32_t>(clampDelay(appRuleSetting_.backspaceInterval > 0 ? appRuleSetting_.backspaceInterval : *engine_.config().defaultBackspaceInterval));
         const auto        postDelay = static_cast<uint32_t>(clampDelay(appRuleSetting_.postDelay > 0 ? appRuleSetting_.postDelay : *engine_.config().defaultPostDelay));
 
+        if (measurement_.delay.epoch != 0) {
+            measurement_.delay.configure(appRuleSetting_, static_cast<int>(postDelay), static_cast<int>(interval), commitMs);
+        }
         uint32_t          preDelay         = computeCommitPreDelay(commitMs);
         const std::string frontend         = getFrontendName(&ic_);
         const bool        echoFrontend     = isEchoFrontend(frontend);
@@ -810,6 +819,8 @@ namespace fcitx {
                     " selected=" + std::to_string(allowAppHook && hookReady));
         if (hookReady) {
             measureRoute(DeliveryRoute::AppHook);
+            // AppHook does not use the configured per-key interval.
+            measurement_.delay.epoch = 0;
             pendingTrigger_     = trigger;
             pendingRemovedText_ = diffPart.deletedPart;
             using lotus::apphook::KeyOperation;

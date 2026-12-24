@@ -7,6 +7,7 @@
 #define _SRC_LOTUS_DIAGNOSTICS_H_
 
 #include "lotus-runtime.h"
+#include "lotus-delay-study.h"
 
 #include <cstdint>
 #include <map>
@@ -28,11 +29,15 @@ namespace fcitx {
         uint64_t      generation = 0;
         uint64_t      startedUs  = 0;
         DeliveryRoute route      = DeliveryRoute::None;
+        DelayProbe    delay{};
     };
 
     /// @brief Main-thread counters. A cleared session cannot be repopulated by a late callback.
     class LOTUS_EXPORT DeliveryDiagnostics {
       public:
+        /// @brief Enable or clear the independent timing study. No change to regular counters.
+        void enableDelayStudy(bool enabled);
+
         /// @brief Start a replacement at the triggering key's monotonic timestamp.
         [[nodiscard]] DeliverySample begin(uint64_t startedUs);
 
@@ -71,6 +76,7 @@ namespace fcitx {
             uint64_t  cancelled = 0;
         };
 
+        DelayStudy study_;
         uint64_t generation_   = 1;
         uint64_t replacements_ = 0;
         uint64_t completed_    = 0;

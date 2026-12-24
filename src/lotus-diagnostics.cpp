@@ -30,9 +30,13 @@ namespace fcitx {
         return "null";
     }
 
+    void DeliveryDiagnostics::enableDelayStudy(bool enabled) {
+        study_.enable(enabled);
+    }
+
     DeliverySample DeliveryDiagnostics::begin(uint64_t startedUs) {
         ++replacements_;
-        return {.generation = generation_, .startedUs = startedUs};
+        return {.generation = generation_, .startedUs = startedUs, .delay = {.epoch = study_.epoch()}};
     }
 
     void DeliveryDiagnostics::route(DeliverySample& sample, DeliveryRoute route) {
@@ -41,6 +45,9 @@ namespace fcitx {
         }
         if (lastRoute_ != DeliveryRoute::None && lastRoute_ != route) {
             ++switches_;
+        }
+        if (sample.route != DeliveryRoute::None && sample.route != route) {
+            sample.delay.epoch = 0;
         }
         lastRoute_   = route;
         sample.route = route;
@@ -57,6 +64,9 @@ namespace fcitx {
                 ++completed_;
                 if (nowUs >= completed.startedUs) {
                     stats.ack.add(nowUs - completed.startedUs);
+                    if (completed.delay.epoch != 0 && completed.startedUs != 0) {
+                        study_.acknowledged(completed.delay, nowUs - completed.startedUs);
+                    }
                 }
                 break;
             case DeliveryOutcome::SentOnly:
@@ -114,13 +124,19 @@ namespace fcitx {
                 ",\"timeouts\":" + to_string(stats.timeouts) + ",\"rejected\":" + to_string(stats.rejected) + ",\"uncertain\":" + to_string(stats.uncertain) +
                 ",\"cancelled\":" + to_string(stats.cancelled) + "}";
         }
-        result += "]}";
+        result += ']';
+        if (const auto study = study_.json(); !study.empty()) {
+            result += ",\"postDelayStudy\":" + study;
+        }
+        result += '}';
         return result;
     }
 
     void DeliveryDiagnostics::clear() {
         const auto next = generation_ + 1;
+        const bool studying = study_.epoch() != 0;
         *this = DeliveryDiagnostics{};
         generation_ = next;
+        study_.enable(studying);
     }
 } // namespace fcitx
