@@ -2594,6 +2594,28 @@ bool SettingsBackend::importBackup(const QString& fileUrl, const QVariantMap& co
     return finish(true);
 }
 
+QString SettingsBackend::readDiagnostics() {
+    diagnosticPreview_ = LotusDBusClient::readDiagnostics();
+    return diagnosticPreview_;
+}
+
+bool SettingsBackend::clearDiagnostics() {
+    if (!LotusDBusClient::clearDiagnostics()) {
+        return false;
+    }
+    diagnosticPreview_.clear();
+    return true;
+}
+
+bool SettingsBackend::exportDiagnostics(const QString& fileUrl, const QString& text) const {
+    const QUrl url(fileUrl);
+    if (text.isEmpty() || text != diagnosticPreview_ || (!url.scheme().isEmpty() && !url.isLocalFile())) {
+        return false;
+    }
+    const auto path = resolveLocalFilePath(fileUrl);
+    return !path.isEmpty() && writeRawTextAtomic(path, text.toUtf8());
+}
+
 void SettingsBackend::exportDebugInfo(const QString& fileUrl) {
     const QString path = resolveLocalFilePath(fileUrl);
     if (path.isEmpty()) {

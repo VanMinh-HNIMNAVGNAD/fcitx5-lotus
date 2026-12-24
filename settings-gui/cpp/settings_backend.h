@@ -56,6 +56,12 @@ class SettingsBackend : public QObject {
     Q_INVOKABLE void refreshStatus();
     /** @brief Refresh delivery information only. Does not load settings or edit drafts. */
     Q_INVOKABLE void pollStatus();
+    /** @brief Fetch and remember the filtered preview until another read or clear. */
+    Q_INVOKABLE QString readDiagnostics();
+    /** @brief Clear delivery statistics and invalidate stale previews. */
+    Q_INVOKABLE bool clearDiagnostics();
+    /** @brief Atomically write only the exact inspected diagnostics to a local path. */
+    Q_INVOKABLE bool exportDiagnostics(const QString& fileUrl, const QString& text) const;
 
     [[nodiscard]] bool                           fcitxOffline() const;
     [[nodiscard]] bool                           hasUnsavedChanges() const;
@@ -188,6 +194,7 @@ class SettingsBackend : public QObject {
     QDBusServiceWatcher                      controllerWatcher_;
     QVariant                                 controllerRunning_;
     QVariantMap                              deliveryStatus_;
+    QString                                  diagnosticPreview_;
     std::unique_ptr<QDBusPendingCallWatcher> statusRequest_;
 
     bool                                     fcitxOffline_        = true;

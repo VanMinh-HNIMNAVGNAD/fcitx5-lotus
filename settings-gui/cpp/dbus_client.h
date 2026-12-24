@@ -44,6 +44,11 @@ class LotusDBusClient {
     /** @brief Return only recognized fields with their exact v1 wire types. */
     [[nodiscard]] static QVariantMap decodeStatus(const QDBusPendingCall& call);
 
+    /** @brief Return sanitized v1 counters or an empty string on failure. */
+    [[nodiscard]] static QString readDiagnostics();
+    /** @brief Clear the current service session's counters. */
+    [[nodiscard]] static bool clearDiagnostics();
+
     [[nodiscard]] bool isConnected() const;
     bool               reconnect();
 

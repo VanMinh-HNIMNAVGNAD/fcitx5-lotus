@@ -8,7 +8,10 @@
 
 #include <QDBusConnection>
 #include <QEventLoop>
+#include <QFile>
+#include <QTemporaryDir>
 #include <QTimer>
+#include <QUrl>
 
 namespace {
     const auto kService = QStringLiteral("org.fcitx.Fcitx5.Lotus");
@@ -28,7 +31,19 @@ namespace {
             {QStringLiteral("autoMode"), false},
         };
 
+        bool cleared = false;
+
       public Q_SLOTS:
+        QString GetDiagnostics() const {
+            return QStringLiteral(R"({"version":1,"replacements":0,"completed":0,"sentOnly":0,"timeouts":0,"missingAck":0,"uncertain":0,"rejected":0,)"
+                                  R"("cancelled":0,"switches":0,"droppedKeys":0,"overflows":0,"queuePeak":0,"untrusted":"SECRET_MARKER",)"
+                                  R"("routes":[{"backend":"uinput","acks":0,"sentOnly":0,"timeouts":0,"rejected":0,"uncertain":0,"cancelled":0,)"
+                                  R"("medianUs":null,"p95Us":null,"sendMedianUs":null,"sendP95Us":null,"extra":"SECRET_MARKER"}]})");
+        }
+        bool ClearDiagnostics() {
+            cleared = true;
+            return true;
+        }
         QVariantMap GetStatus() const {
             return fields;
         }
@@ -49,6 +64,10 @@ namespace {
 
 /** @brief Register a transient mock in the test controller thread, then remove it. */
 void testSettingsStatus(SettingsBackend& backend, QObject& controller) {
+    const QTemporaryDir directory;
+    if (!check("diagnostics test directory", directory.isValid())) {
+        return;
+    }
     const auto onBus = [&controller](auto fn) { return QMetaObject::invokeMethod(&controller, fn, Qt::BlockingQueuedConnection); };
     const auto busName = QStringLiteral("mock-fcitx-conn");
     auto       bus     = QDBusConnection(busName);
@@ -56,6 +75,7 @@ void testSettingsStatus(SettingsBackend& backend, QObject& controller) {
     poll(backend);
     check("legacy addon still configurable", !backend.fcitxOffline() && !backend.runtimeStatus().contains(flag));
 
+    check("no diagnostics on legacy addon", backend.readDiagnostics().isEmpty() && !backend.clearDiagnostics());
     std::unique_ptr<MockStatus> status;
     bool registered = false;
     onBus([&] {
@@ -68,7 +88,17 @@ void testSettingsStatus(SettingsBackend& backend, QObject& controller) {
     const auto snapshot = backend.runtimeStatus();
     check("false and off are known", snapshot.contains(flag) && !snapshot.value(flag).toBool() && snapshot.contains(QStringLiteral("activeMode")) && snapshot.value(QStringLiteral("activeMode")).toInt() == 0 &&
               snapshot.value(QStringLiteral("selectedMode")).toInt() == 5 && snapshot.contains(QStringLiteral("autoMode")));
+    const auto preview = backend.readDiagnostics();
+    const auto path    = directory.path() + QStringLiteral("/diagnostics.json");
+    const auto url     = QUrl::fromLocalFile(path).toString();
+    check("filtered counters", preview.contains(QLatin1String("uinput")) && !preview.contains(QLatin1String("SECRET_MARKER")));
+    check("reject altered preview", !backend.exportDiagnostics(url, preview + QStringLiteral("SECRET_MARKER")));
+    check("export preview", backend.exportDiagnostics(url, preview));
+    QFile file(path);
+    check("export matches preview", file.open(QIODevice::ReadOnly) && file.readAll() == preview.toUtf8());
+    check("clear diagnostics", backend.clearDiagnostics() && !backend.exportDiagnostics(url, preview));
     onBus([&] {
+        check("clear reached service", status->cleared);
         status->fields.remove(flag);
         status->fields.insert(QStringLiteral("backend"), QStringLiteral("uinput"));
         status->fields.insert(QStringLiteral("activeMode"), QStringLiteral("5"));

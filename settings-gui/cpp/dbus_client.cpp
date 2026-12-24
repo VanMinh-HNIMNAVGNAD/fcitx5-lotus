@@ -12,7 +12,11 @@
 #include <QDBusError>
 #include <QDBusMessage>
 #include <QDBusPendingReply>
+#include <QDBusReply>
 #include <QDBusVariant>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QDebug>
 #include <QMetaType>
 #include <algorithm>
@@ -29,6 +33,54 @@ namespace {
                                                    QStringLiteral("org.fcitx.Fcitx5.Lotus1"), method);
         call.setAutoStartService(false);
         return call;
+    }
+
+    bool knownRoute(const QString& route) {
+        static const QStringList kRoutes{QStringLiteral("none"), QStringLiteral("apphook"), QStringLiteral("wayland"),
+                                         QStringLiteral("x11"), QStringLiteral("uinput"), QStringLiteral("surrounding")};
+        return kRoutes.contains(route);
+    }
+
+    // Project the wire data onto numeric counters and fixed route names only. Never
+    // forward arbitrary strings, unknown members or unparsed JSON to the preview.
+    QString diagnosticPreview(const QString& input) {
+        constexpr int kMaxSnapshot = 16384;
+        if (input.size() > kMaxSnapshot) {
+            return {};
+        }
+        const auto root   = QJsonDocument::fromJson(input.toUtf8()).object();
+        const auto routes = root.value(QStringLiteral("routes"));
+        if (root.value(QStringLiteral("version")).toInt() != 1 || !routes.isArray() || routes.toArray().size() > 6) {
+            return {};
+        }
+        QJsonObject clean{{QStringLiteral("version"), 1}};
+        for (const auto* key : {"replacements", "completed", "sentOnly", "timeouts", "missingAck", "uncertain", "rejected", "cancelled", "switches",
+                                "droppedKeys", "overflows", "queuePeak"}) {
+            const auto value = root.value(QLatin1String(key));
+            if (value.toInteger(-1) < 0) {
+                return {};
+            }
+            clean.insert(QLatin1String(key), value);
+        }
+        QJsonArray filtered;
+        for (const auto& route : routes.toArray()) {
+            const auto row     = route.toObject();
+            const auto backend = row.value(QStringLiteral("backend")).toString();
+            if (!knownRoute(backend)) {
+                return {};
+            }
+            QJsonObject counters{{QStringLiteral("backend"), backend}};
+            for (const auto* key : {"acks", "sentOnly", "timeouts", "rejected", "uncertain", "cancelled", "medianUs", "p95Us", "sendMedianUs", "sendP95Us"}) {
+                const auto value = row.value(QLatin1String(key));
+                if (value.toInteger(-1) < 0 && !(value.isNull() && QLatin1String(key).endsWith(QLatin1String("Us")))) {
+                    return {};
+                }
+                counters.insert(QLatin1String(key), value);
+            }
+            filtered.append(counters);
+        }
+        clean.insert(QStringLiteral("routes"), filtered);
+        return QString::fromUtf8(QJsonDocument(clean).toJson(QJsonDocument::Indented));
     }
 
     QVariant unwrapDbusValue(const QVariant& value);
@@ -201,17 +253,24 @@ QVariantMap LotusDBusClient::decodeStatus(const QDBusPendingCall& call) {
         }
     }
     const auto backend = fields.value(QStringLiteral("backend"));
-    for (const auto* name : {"none", "apphook", "wayland", "x11", "uinput", "surrounding"}) {
-        if (backend.metaType() == QMetaType::fromType<QString>() && backend.toString() == QLatin1String(name)) {
-            result.insert(QStringLiteral("backend"), backend);
-            break;
-        }
+    if (backend.metaType() == QMetaType::fromType<QString>() && knownRoute(backend.toString())) {
+        result.insert(QStringLiteral("backend"), backend);
     }
     const auto reason = fields.value(QStringLiteral("reason"));
     if (reason.metaType() == QMetaType::fromType<QString>() && (reason.toString().isEmpty() || reason.toString() == QLatin1String("unavailable"))) {
         result.insert(QStringLiteral("reason"), reason);
     }
     return result;
+}
+
+QString LotusDBusClient::readDiagnostics() {
+    const QDBusReply<QString> reply = QDBusConnection::sessionBus().call(runtimeCall(QStringLiteral("GetDiagnostics")), QDBus::Block, kIfaceTimeoutMs);
+    return reply.isValid() ? diagnosticPreview(reply.value()) : QString();
+}
+
+bool LotusDBusClient::clearDiagnostics() {
+    const QDBusReply<bool> reply = QDBusConnection::sessionBus().call(runtimeCall(QStringLiteral("ClearDiagnostics")), QDBus::Block, kIfaceTimeoutMs);
+    return reply.isValid() && reply.value();
 }
 
 bool LotusDBusClient::reconnect() {
