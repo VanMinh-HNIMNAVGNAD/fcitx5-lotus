@@ -11,6 +11,7 @@
 #include <QDBusConnectionInterface>
 #include <QDBusError>
 #include <QDBusMessage>
+#include <QDBusPendingReply>
 #include <QDBusVariant>
 #include <QDebug>
 #include <QMetaType>
@@ -23,7 +24,14 @@ namespace {
     const QString kAddonConfig    = QStringLiteral("fcitx://config/addon/lotus");
     constexpr int kIfaceTimeoutMs = 2000;
 
-    QVariant      unwrapDbusValue(const QVariant& value);
+    QDBusMessage runtimeCall(const QString& method) {
+        auto call = QDBusMessage::createMethodCall(QStringLiteral("org.fcitx.Fcitx5.Lotus"), QStringLiteral("/org/fcitx/Fcitx5/Lotus"),
+                                                   QStringLiteral("org.fcitx.Fcitx5.Lotus1"), method);
+        call.setAutoStartService(false);
+        return call;
+    }
+
+    QVariant unwrapDbusValue(const QVariant& value);
 
     QVariant      readDbusElement(const QDBusArgument& arg) {
         switch (arg.currentType()) {
@@ -162,6 +170,48 @@ QVariant LotusDBusClient::controllerRunning() {
     }
     const auto reply = bus.interface()->isServiceRegistered(kService);
     return reply.isValid() ? QVariant(reply.value()) : QVariant();
+}
+
+QDBusPendingCall LotusDBusClient::requestStatus() {
+    return QDBusConnection::sessionBus().asyncCall(runtimeCall(QStringLiteral("GetStatus")), kIfaceTimeoutMs);
+}
+
+QVariantMap LotusDBusClient::decodeStatus(const QDBusPendingCall& call) {
+    const QDBusPendingReply<QVariantMap> reply(call);
+    if (reply.isError()) {
+        return {};
+    }
+    const auto fields  = reply.value();
+    const auto version = fields.value(QStringLiteral("version"));
+    if (version.metaType() != QMetaType::fromType<unsigned int>() || version.toUInt() != 1U) {
+        return {};
+    }
+    QVariantMap result;
+    result.insert(QStringLiteral("version"), version);
+    for (const auto* name : {"selectedMode", "activeMode"}) {
+        const auto field = fields.value(QLatin1String(name));
+        if (field.metaType() == QMetaType::fromType<int>() && field.toInt() >= 0 && field.toInt() <= 7) {
+            result.insert(QLatin1String(name), field);
+        }
+    }
+    for (const auto* name : {"uinputAvailable", "autoMode"}) {
+        const auto field = fields.value(QLatin1String(name));
+        if (field.metaType() == QMetaType::fromType<bool>()) {
+            result.insert(QLatin1String(name), field);
+        }
+    }
+    const auto backend = fields.value(QStringLiteral("backend"));
+    for (const auto* name : {"none", "apphook", "wayland", "x11", "uinput", "surrounding"}) {
+        if (backend.metaType() == QMetaType::fromType<QString>() && backend.toString() == QLatin1String(name)) {
+            result.insert(QStringLiteral("backend"), backend);
+            break;
+        }
+    }
+    const auto reason = fields.value(QStringLiteral("reason"));
+    if (reason.metaType() == QMetaType::fromType<QString>() && (reason.toString().isEmpty() || reason.toString() == QLatin1String("unavailable"))) {
+        result.insert(QStringLiteral("reason"), reason);
+    }
+    return result;
 }
 
 bool LotusDBusClient::reconnect() {

@@ -618,7 +618,7 @@ QString SettingsBackend::translate(const QString& text) const {
 }
 
 QVariantMap SettingsBackend::runtimeStatus() const {
-    QVariantMap status;
+    QVariantMap status = deliveryStatus_;
     if (controllerRunning_.isValid()) {
         status.insert(QStringLiteral("fcitx"), controllerRunning_);
     }
@@ -635,7 +635,27 @@ QVariantMap SettingsBackend::runtimeStatus() const {
 }
 
 void SettingsBackend::refreshStatus() {
-    retryConnection();
+    if (fcitxOffline_) {
+        retryConnection();
+    } else {
+        pollStatus();
+    }
+}
+
+void SettingsBackend::pollStatus() {
+    if (statusRequest_) {
+        return;
+    }
+    statusRequest_ = std::make_unique<QDBusPendingCallWatcher>(LotusDBusClient::requestStatus());
+    connect(statusRequest_.get(), &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher* request) {
+        auto status = LotusDBusClient::decodeStatus(*request);
+        statusRequest_.release()->deleteLater();
+        if (status != deliveryStatus_) {
+            deliveryStatus_ = std::move(status);
+            emit runtimeStatusChanged();
+        }
+        emit statusPollFinished();
+    });
 }
 
 bool SettingsBackend::fcitxOffline() const {
@@ -695,6 +715,8 @@ QVariantList SettingsBackend::bambooActions() const {
 }
 
 void SettingsBackend::retryConnection() {
+    statusRequest_.reset();
+    deliveryStatus_.clear();
     controllerRunning_ = LotusDBusClient::controllerRunning();
     dbusClient_.reconnect();
     const LotusDBusClient::ConfigData cfg = dbusClient_.getConfig();
@@ -705,6 +727,7 @@ void SettingsBackend::retryConnection() {
     }
 
     applyLoadedConfig(cfg);
+    pollStatus();
     emit stateChanged();
 }
 

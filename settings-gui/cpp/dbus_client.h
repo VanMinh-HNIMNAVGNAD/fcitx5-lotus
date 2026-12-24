@@ -8,6 +8,7 @@
 #define LOTUS_SETTINGS_DBUS_CLIENT_H
 
 #include <QDBusInterface>
+#include <QDBusPendingCallWatcher>
 #include <QDBusServiceWatcher>
 #include <QString>
 #include <QVariantList>
@@ -38,6 +39,10 @@ class LotusDBusClient {
     static void watchController(QDBusServiceWatcher& watcher);
     /** @brief Return an invalid value when the bus itself is unavailable. */
     [[nodiscard]] static QVariant controllerRunning();
+    /** @brief Request v1 status asynchronously without starting an inactive service. */
+    [[nodiscard]] static QDBusPendingCall requestStatus();
+    /** @brief Return only recognized fields with their exact v1 wire types. */
+    [[nodiscard]] static QVariantMap decodeStatus(const QDBusPendingCall& call);
 
     [[nodiscard]] bool isConnected() const;
     bool               reconnect();

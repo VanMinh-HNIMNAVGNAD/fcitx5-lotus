@@ -54,6 +54,8 @@ class SettingsBackend : public QObject {
     [[nodiscard]] QVariantMap runtimeStatus() const;
     /** @brief Recheck service availability without injecting keystrokes. */
     Q_INVOKABLE void refreshStatus();
+    /** @brief Refresh delivery information only. Does not load settings or edit drafts. */
+    Q_INVOKABLE void pollStatus();
 
     [[nodiscard]] bool                           fcitxOffline() const;
     [[nodiscard]] bool                           hasUnsavedChanges() const;
@@ -120,6 +122,7 @@ class SettingsBackend : public QObject {
 
   signals:
     void runtimeStatusChanged();
+    void statusPollFinished();
     void stateChanged();
     void toastRequested(const QString& message);
     void interfaceLanguageChanged(bool vietnamese);
@@ -184,6 +187,8 @@ class SettingsBackend : public QObject {
     LotusDBusClient                          dbusClient_;
     QDBusServiceWatcher                      controllerWatcher_;
     QVariant                                 controllerRunning_;
+    QVariantMap                              deliveryStatus_;
+    std::unique_ptr<QDBusPendingCallWatcher> statusRequest_;
 
     bool                                     fcitxOffline_        = true;
     bool                                     hasUnsavedChanges_   = false;

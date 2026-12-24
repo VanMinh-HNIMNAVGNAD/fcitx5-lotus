@@ -55,7 +55,9 @@ Item {
 
             StyledText {
                 Layout.fillWidth: true
-                text: I18n.tr("Fcitx5 is not running. Settings cannot be loaded or saved.")
+                text: typeof Backend !== "undefined" && Backend.runtimeStatus.fcitx === true
+                      ? I18n.tr("Fcitx5 is running, but Lotus settings are unavailable.")
+                      : I18n.tr("Fcitx5 is not running. Settings cannot be loaded or saved.")
                 font.pixelSize: Style.fontSizeMedium
                 font.weight: Style.fontWeightMedium
                 color: Style.surfaceText

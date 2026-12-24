@@ -36,6 +36,14 @@ SettingsPage {
         }
     }
 
+    Timer {
+        interval: 3000
+        repeat: true
+        triggeredOnStart: true
+        running: root.visible && !Backend.fcitxOffline
+        onTriggered: Backend.pollStatus()
+    }
+
     SectionHeader {
         title: I18n.tr("Session")
         DButton {
