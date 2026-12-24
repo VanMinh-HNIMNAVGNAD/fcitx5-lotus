@@ -1507,7 +1507,7 @@ QStringList SettingsBackend::sectionConfigKeys(const QString& sectionId) const {
     if (sectionId == QLatin1String("macro_behavior")) {
         return {
             QStringLiteral("EnableMacro"), QStringLiteral("CapitalizeMacro"), QStringLiteral("EnableMacroInOffMode"), QStringLiteral("MacroSkipTriggerModifier"),
-            QStringLiteral("TimeFormat"),  QStringLiteral("DateFormat"), QStringLiteral("EnableScopedMacros"),
+            QStringLiteral("TimeFormat"),  QStringLiteral("DateFormat"), QStringLiteral("EnableScopedMacros"), QStringLiteral("EnableMacroPrefix"),
         };
     }
     if (sectionId == QLatin1String("dict_status")) {
@@ -1781,6 +1781,7 @@ QVariantList SettingsBackend::getSectionResetChanges(const QString& sectionId) c
         {QStringLiteral("DefaultPostDelay"), "Post Delay (ms)"},
         {QStringLiteral("EnableMacro"), "Enable Macros"},
         {QStringLiteral("EnableScopedMacros"), "Application macros"},
+        {QStringLiteral("EnableMacroPrefix"), "Semicolon macros"},
         {QStringLiteral("CapitalizeMacro"), "Match Case"},
         {QStringLiteral("EnableMacroInOffMode"), "Off-Mode Macros"},
         {QStringLiteral("MacroSkipTriggerModifier"), "Skip Modifier"},
@@ -2111,7 +2112,11 @@ bool SettingsBackend::isValidMacroKey(const QString& key) {
     if (key.isEmpty()) {
         return false;
     }
-    const QList<uint> ucs4 = key.toUcs4();
+    const bool prefixed = key.startsWith(QLatin1Char(';'));
+    if (prefixed && key.size() == 1) {
+        return false;
+    }
+    const auto ucs4 = (prefixed ? key.mid(1) : key).toUcs4();
     return std::ranges::all_of(ucs4, [](uint cp) { return QChar::isLetterOrNumber(cp); });
 }
 

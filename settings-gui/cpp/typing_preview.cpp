@@ -35,6 +35,7 @@ QVariantMap SettingsBackend::previewTypingForApp(const QString& input, const QSt
     options.autoNonVnRestore    = enabled("AutoNonVnRestore");
     options.ddFreeStyle         = enabled("DdFreeStyle");
     options.macroEnabled        = enabled("EnableMacro");
+    options.macroPrefix         = enabled("EnableMacroPrefix", false);
     options.autoCapitalizeMacro = enabled("CapitalizeMacro");
     options.spellCheckWithDicts = enabled("SpellCheck");
     options.modernStyle         = enabled("ModernStyle");

@@ -145,6 +145,18 @@ Item {
 
                     LC.SettingRow {
                         Layout.fillWidth: true
+                        visible: Backend.values.EnableMacroPrefix !== undefined
+                        title: I18n.tr("Semicolon macros")
+                        subtitle: I18n.tr("Expand keys such as ;mail at the start of a word.")
+                        showSeparator: true
+                        DW.DToggle {
+                            checked: pageRoot.boolSetting("EnableMacroPrefix", false)
+                            onToggled: val => Backend.setValue("EnableMacroPrefix", val)
+                        }
+                    }
+
+                    LC.SettingRow {
+                        Layout.fillWidth: true
                         title: Backend.optionTitle("CapitalizeMacro")
                         tooltipText: I18n.tr("Automatically match expansion case to trigger key case.\n\nExample if 'kg' is 'Khô gà':\n- kg -> khô gà\n- Kg -> Khô gà\n- KG -> KHÔ GÀ")
                         showSeparator: true

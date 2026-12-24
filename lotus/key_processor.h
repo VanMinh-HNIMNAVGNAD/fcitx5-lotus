@@ -92,6 +92,7 @@ namespace lotus {
         std::optional<BracketTransformMode> bracketTransform = std::nullopt; // "[ -> ơ, ] -> ư" mode
         std::string                         timeFormat       = "%H:%M";      // Format of the $TIME macro
         std::string                         dateFormat       = "%d/%m/%Y";   // Format of the $DATE macro
+        bool                                macroPrefix      = false;         // Recognize configured semicolon triggers
         bool                                developerMode    = false;         // Protect addresses and code tokens
     };
 
@@ -406,6 +407,9 @@ namespace lotus {
          */
         [[nodiscard]] static std::string strftimePattern(std::string_view layout);
 
+        /** @brief Handle an opt-in semicolon prefix while it still matches a configured trigger. */
+        [[nodiscard]] std::optional<bool> processMacroPrefix(uint32_t keyVal, KeyStates states);
+
         /** @brief Return a handled result or defer to the ordinary Vietnamese processor. */
         [[nodiscard]] std::optional<bool> processDeveloperKey(uint32_t keyVal, KeyStates states);
 
@@ -414,6 +418,7 @@ namespace lotus {
 
         std::shared_ptr<const Dictionary> developerExceptions_;
         std::u32string                    rawKeys_;
+        std::u32string                    prefixedKeys_;
         DeveloperToken                    token_ = DeveloperToken::Text;
 
         // Go: the FcitxBambooEngine fields.
