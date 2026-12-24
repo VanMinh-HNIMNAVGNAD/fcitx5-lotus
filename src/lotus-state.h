@@ -31,6 +31,7 @@
 #include <fcitx-utils/event.h>
 #include <fcitx/inputcontext.h>
 #include <memory>
+#include <string_view>
 
 namespace fcitx {
     class LotusEngine;
@@ -174,6 +175,9 @@ namespace fcitx {
         bool                                  appHookPending_        = false; ///< Context-local AppHook replacement, including completion processing
         std::u32string                        pendingCommitString_;
         std::u32string                        pendingRemovedText_;
+        std::string_view                      autoReason_;
+        bool                                  autoForward_        = false;
+        bool                                  modeRefreshPending_ = false;
         DeliverySample                        measurement_;
         uint64_t                              keyReceivedUs_ = 0;
         char32_t                              pendingTrigger_ = 0;
@@ -281,6 +285,9 @@ namespace fcitx {
 
         /// @brief Ends the request without replaying a possibly applied deletion.
         void recoverReplacement(DeliveryResult result);
+
+        /// @brief Hold mode changes while composing or delivering a word.
+        [[nodiscard]] bool busyForModeChange() const;
 
         /// @brief Track a backend attempt for the current replacement.
         void measureRoute(DeliveryRoute route);

@@ -145,6 +145,11 @@ namespace fcitx {
         return engine_.kbSender().submit(msg);
     }
 
+    bool LotusState::busyForModeChange() const {
+        return replacementDeadlineMs_ != 0 || deferredCommitPending_ || !bufferedKeys_.empty() || !oldPreBuffer_.empty() ||
+            (lotusEngine_ && !lotusEngine_->preedit().empty());
+    }
+
     void LotusState::measureRoute(DeliveryRoute route) {
         engine_.diagnostics().route(measurement_, route);
     }
