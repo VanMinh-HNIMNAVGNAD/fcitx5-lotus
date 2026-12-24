@@ -268,6 +268,21 @@ Item {
                 sectionId: "macro_list"
             }
 
+            Flow {
+                Layout.fillWidth: true
+                spacing: DC.Style.spacingS
+                DW.DButton {
+                    text: I18n.tr("Import macros")
+                    variant: "tonal"
+                    onClicked: transfer.chooseImport()
+                }
+                DW.DButton {
+                    text: I18n.tr("Export macros")
+                    variant: "tonal"
+                    onClicked: transfer.chooseExport()
+                }
+            }
+
             DW.DCard {
                 Layout.fillWidth: true
                 pad: DC.Style.spacingS
@@ -431,6 +446,8 @@ Item {
             }
         }
     }
+
+    LD.MacroTransferDialog { id: transfer }
 
     LD.MacroEditDialog {
         id: macroEditDialog

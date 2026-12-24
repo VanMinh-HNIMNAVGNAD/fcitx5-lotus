@@ -1448,6 +1448,7 @@ void SettingsBackend::rebuildCachedDictionaryWords() {
 }
 
 void SettingsBackend::cancelAll() {
+    cancelMacroImport();
     values_           = initialValues_;
     appRules_         = initialAppRules_;
     macros_           = initialMacros_;
@@ -2169,6 +2170,20 @@ void SettingsBackend::removeScopedMacro(const QString& key, const QString& app) 
             return;
         }
     }
+}
+
+bool SettingsBackend::applyMacroImport() {
+    if (!macroImportReady_ || macroImportBase_ != macros_) {
+        cancelMacroImport();
+        emit toastRequested(translate("Macros changed. Preview the import again."));
+        return false;
+    }
+    macros_ = std::move(macroImportDraft_);
+    cancelMacroImport();
+    sortMacros(macros_);
+    recomputeDerivedState();
+    emit stateChanged();
+    return true;
 }
 
 bool SettingsBackend::isValidWord(const QString& word) {

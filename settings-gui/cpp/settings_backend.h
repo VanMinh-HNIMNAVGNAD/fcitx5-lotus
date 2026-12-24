@@ -111,6 +111,15 @@ class SettingsBackend : public QObject {
     Q_INVOKABLE void removeScopedMacro(const QString& key, const QString& app);
     Q_INVOKABLE [[nodiscard]] static bool        isValidMacroKey(const QString& key);
 
+    /** @brief Export all staged macros to CSV or JSON. */
+    Q_INVOKABLE bool exportMacros(const QString& fileUrl);
+    /** @brief Validate and preview without modifying the draft. */
+    Q_INVOKABLE QVariantMap previewMacroImport(const QString& fileUrl, const QString& policy);
+    /** @brief Stage the exact preview only if the macro draft is unchanged. */
+    Q_INVOKABLE bool applyMacroImport();
+    /** @brief Discard the temporary import without touching any edits. */
+    Q_INVOKABLE void cancelMacroImport();
+
     Q_INVOKABLE void                             addWord(const QString& word);
     Q_INVOKABLE void                             removeWord(const QString& word);
     Q_INVOKABLE [[nodiscard]] QVariantList       filterWords(const QString& query, int limit) const;
@@ -222,6 +231,9 @@ class SettingsBackend : public QObject {
     QVariantList                             initialAppRules_;
     QVariantList                             macros_;
     QVariantList                             initialMacros_;
+    QVariantList                             macroImportBase_;
+    QVariantList                             macroImportDraft_;
+    bool                                     macroImportReady_ = false;
 
     std::shared_ptr<const lotus::Dictionary> previewDictionary_;
     bool                                     previewCustom_ = false;
