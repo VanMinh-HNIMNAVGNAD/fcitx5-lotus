@@ -186,6 +186,7 @@ class SettingsBackend : public QObject {
     [[nodiscard]] QString                    translate(const QString& text) const;
 
     bool                                     saveAppRules(QStringList& savedSections);
+    bool                                     saveMacros(QStringList& savedSections);
     bool                                     saveDictionary(const QStringList& words);
     bool                                     syncConfig(const QVariantMap& config);
     void                                     updateDictionaryState();
