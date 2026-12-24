@@ -150,7 +150,7 @@ namespace lotus {
                 engine_.reset();
                 preedit_.clear();
                 for (const auto ch : prefix) {
-                    processKey(ch, {});
+                    processWordKey(ch, {});
                 }
             } else {
                 updatePreedit(rawKeys_);
@@ -162,9 +162,10 @@ namespace lotus {
             // A long URL or identifier should not grow the candidate window without bound.
             constexpr std::size_t kMaxToken = 256;
             if (rawKeys_.size() >= kMaxToken) {
-                commit_ = std::move(rawKeys_);
+                commit_ = withDelimiter(rawKeys_);
                 rawKeys_.clear();
-                token_ = token_ == DeveloperToken::Text ? DeveloperToken::Identifier : token_;
+                delimited_ = false;
+                token_     = token_ == DeveloperToken::Text ? DeveloperToken::Identifier : token_;
                 engine_.reset();
             }
             rawKeys_.push_back(key);
@@ -258,31 +259,94 @@ namespace lotus {
             }
         }
 
-        // A near miss must behave like ordinary punctuation followed by typed
-        // letters. Reprocess only the uncommitted suffix, never inject keys.
-        const auto suffix = prefixedKeys_.substr(1);
+        // A near miss is an ordinary word that starts with a semicolon. Keep the
+        // delimiter in the preedit: committing it while the suffix is still being
+        // composed loses the suffix on delivery paths that reset after a commit.
+        const auto suffix  = prefixedKeys_.substr(1);
+        const bool restore = std::exchange(shouldRestoreKeyStrokes_, false);
         reset();
-        std::u32string committed = U";";
-        for (const auto ch : suffix) {
-            const bool handled = processKey(ch, {});
+        delimited_ = true;
+        std::u32string committed;
+        const auto     feed = [&](uint32_t nextKey, KeyStates nextStates) {
+            const bool handled = processWordKey(nextKey, nextStates);
+            if (preedit_.empty() && std::exchange(delimited_, false)) {
+                // The key was rejected without a commit, so nothing emitted the delimiter.
+                commit_.insert(0, 1, U';');
+            }
             committed += std::exchange(commit_, {});
-            if (!handled) {
+            return handled;
+        };
+        for (const auto ch : suffix) {
+            if (!feed(ch, {})) {
                 committed.push_back(ch);
             }
         }
-        const bool handled = processKey(keyVal, states);
-        committed += commit_;
-        commit_ = std::move(committed);
+        shouldRestoreKeyStrokes_ = restore && !suffix.empty();
+        const bool handled       = feed(keyVal, states);
+        commit_                  = std::move(committed);
+        return handled;
+    }
+
+    std::u32string KeyProcessor::withDelimiter(std::u32string_view text) const {
+        std::u32string out(delimited_ ? U";" : U"");
+        out += text;
+        return out;
+    }
+
+    std::optional<std::u32string> KeyProcessor::getDelimitedMacroText() const {
+        if (!delimited_ || !options_.macroPrefix || !options_.macroEnabled || macroTableEmpty()) {
+            return std::nullopt;
+        }
+        // Raw keys first, like the live match. The composed text covers triggers with Vietnamese letters.
+        const auto raw = token_ != DeveloperToken::Text ? rawKeys_ : getProcessedString(toMask(Mode::EnglishMode) | toMask(Mode::FullText));
+        for (const auto& word : {raw, getProcessedString(toMask(Mode::PunctuationMode))}) {
+            const auto trigger = withDelimiter(word);
+            if (const auto value = macroTable_->getForApp(macroApp_, trigger)) {
+                return expandMacro(trigger, *value);
+            }
+        }
+        return std::nullopt;
+    }
+
+    bool KeyProcessor::processDelimitedKey(uint32_t keyVal, KeyStates states) {
+        const auto key      = static_cast<char32_t>(keyVal);
+        const bool digit    = key >= U'0' && key <= U'9';
+        const bool boundary = keyVal == kFcitxTab || (utils::isWordBreakSymbol(key) && !digit);
+        if (boundary && isValidState(states) && !shouldRestoreKeyStrokes_) {
+            if (auto text = getDelimitedMacroText()) {
+                if (keyVal != kFcitxTab) {
+                    text->push_back(key);
+                }
+                // The trigger includes the delimiter, so the expansion replaces it.
+                delimited_ = false;
+                commitPreeditAndReset(std::move(*text));
+                return true;
+            }
+        }
+        const bool handled = processWordKey(keyVal, states);
+        if (preedit_.empty() && commit_.empty()) {
+            // Backspace removed the last letter. Only the delimiter is left, so a trigger can start again.
+            delimited_    = false;
+            prefixedKeys_ = U";";
+            updatePreedit(prefixedKeys_);
+        }
         return handled;
     }
 
     bool KeyProcessor::processKey(uint32_t keyVal, KeyStates states) {
+        if (delimited_) {
+            return processDelimitedKey(keyVal, states);
+        }
         if (!prefixedKeys_.empty() || (options_.macroPrefix && keyVal == U';' && !shouldRestoreKeyStrokes_)) {
             if (const auto result = processMacroPrefix(keyVal, states)) {
                 updateLastKeyWithShift(keyVal, states);
                 return *result;
             }
         }
+        return processWordKey(keyVal, states);
+    }
+
+    bool KeyProcessor::processWordKey(uint32_t keyVal, KeyStates states) {
         if ((options_.developerMode || token_ != DeveloperToken::Text) && !shouldRestoreKeyStrokes_) {
             if (const auto result = processDeveloperKey(keyVal, states)) {
                 updateLastKeyWithShift(keyVal, states);
@@ -662,7 +726,7 @@ namespace lotus {
     }
 
     void KeyProcessor::updatePreedit(std::u32string_view processedStr) {
-        std::u32string encodedStr = encodeText(processedStr);
+        std::u32string encodedStr = encodeText(withDelimiter(processedStr));
         if (encodedStr.empty()) {
             preedit_.clear();
             commit_.clear();
@@ -675,8 +739,9 @@ namespace lotus {
         rebuiltPreedit_ = false;
         rawKeys_.clear();
         prefixedKeys_.clear();
-        token_  = DeveloperToken::Text;
-        commit_ = std::move(text);
+        token_     = DeveloperToken::Text;
+        commit_    = text.empty() ? std::move(text) : withDelimiter(text);
+        delimited_ = false;
         preedit_.clear();
         engine_.reset();
     }
@@ -776,6 +841,9 @@ namespace lotus {
         if (!prefixedKeys_.empty() && keyVal == kFcitxTab && options_.macroEnabled && !macroTableEmpty()) {
             return macroTable_->getForApp(macroApp_, prefixedKeys_).has_value();
         }
+        if (keyVal == kFcitxTab && getDelimitedMacroText().has_value()) {
+            return true;
+        }
         if (token_ != DeveloperToken::Text && continuesToken(token_, keyRune)) {
             return true;
         }
@@ -835,7 +903,7 @@ namespace lotus {
             return false;
         }
         const auto raw = getProcessedString(toMask(Mode::EnglishMode) | toMask(Mode::FullText));
-        if (raw.empty() || encodeText(raw) == preedit_) {
+        if (raw.empty() || encodeText(withDelimiter(raw)) == preedit_) {
             return false;
         }
         engine_.restoreLastWord(false);
@@ -855,6 +923,7 @@ namespace lotus {
     void KeyProcessor::rebuildFromText(std::u32string_view text) {
         rawKeys_.clear();
         prefixedKeys_.clear();
+        delimited_      = false;
         token_          = DeveloperToken::Text;
         rebuiltPreedit_ = !text.empty();
         engine_.rebuildFromText(text);

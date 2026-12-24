@@ -14,6 +14,9 @@ int run_prefix_macros() {
     table->set(";mail", "email@example.org");
     table->setForApp("editor", ";mail", "editor@example.org");
     table->set(";tieengstest", "long");
+    table->set(";đc", "địa chỉ");
+    table->set(";123", "numeric");
+    table->set("plain", "short");
     for (const bool developer : {false, true}) {
         lotus::KeyProcessor processor(lotus::cachedInputMethod(lotus::InputMethodId::Telex), true);
         lotus::Options      options;
@@ -41,6 +44,39 @@ int run_prefix_macros() {
         check("fallback Vietnamese", type(U";tieengs ") == U";tiếng ");
         check("miss before punctuation", type(U";ma; ") == U";ma; ");
         check("ordinary semicolons", type(U"tieengs; ; ;; ") == U"tiếng; ; ;; ");
+        // The direct-delivery path resets on every commit. A miss must not
+        // produce a simultaneous commit and preedit, which loses the suffix.
+        const auto resetAfterCommit = [&processor](std::u32string_view keys) {
+            std::u32string output;
+            for (const auto key : keys) {
+                const bool handled = processor.processKey(key, {});
+                const auto commit  = processor.takeCommit();
+                if (!commit.empty()) {
+                    check("single output per key", processor.preedit().empty());
+                    output += commit;
+                    processor.reset();
+                } else if (!handled) {
+                    output += key;
+                }
+            }
+            return output;
+        };
+        check("short miss survives reset", resetAfterCommit(U";mx ") == U";mx ");
+        check("converted miss survives reset", resetAfterCommit(U";mas ") == U";má ");
+        check("ordinary macro after semicolon", resetAfterCommit(U";plain ") == U";short ");
+        check("repeated semicolons", resetAfterCommit(U";; ") == U";; ");
+        check("Unicode trigger", resetAfterCommit(U";đc ") == U"địa chỉ ");
+        check("numeric trigger", resetAfterCommit(U";123 ") == U"numeric ");
+        check("edit near miss", type(U";mx").empty() && processor.preedit() == U";mx");
+        check("delete mismatch", processor.processKey(lotus::kFcitxBackSpace, {}) && processor.preedit() == U";m");
+        check("back to delimiter", processor.processKey(lotus::kFcitxBackSpace, {}) && processor.preedit() == U";" && processor.takeCommit().empty());
+        check("delete delimiter", processor.processKey(lotus::kFcitxBackSpace, {}) && processor.preedit().empty() && processor.takeCommit().empty());
+        type(U";mx");
+        processor.commitPreedit();
+        check("explicit commit includes delimiter", processor.takeCommit() == U";mx");
+        type(U";mx");
+        processor.reset();
+        check("reset drops the entire miss", type(U"mas ") == U"má ");
         processor.setMacroApplication("editor");
         check("partial trigger", type(U";mai").empty() && processor.preedit() == U";mai");
         check("edit prefix", processor.processKey(lotus::kFcitxBackSpace, {}) && processor.preedit() == U";ma");
