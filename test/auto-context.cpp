@@ -14,7 +14,7 @@ int main() {
     configureTestPaths(name);
     {
         std::ofstream rules(std::filesystem::temp_directory_path() / name / "config/fcitx5/conf/lotus-app-rules.conf");
-        rules << "pinned=0\n";
+        rules << "pinned=0\nctx_stale=1\n";
         if (!rules) {
             return 1;
         }
@@ -31,7 +31,9 @@ int main() {
     second.setCapabilityFlags(fcitx::CapabilityFlag::Preedit);
     gainFocus(engine, entry, first);
     check("upgrade keeps configured mode", !*engine.config().autoMode && currentMode() == fcitx::LotusMode::SurroundingText);
+    check("ignore stale transient rule", engine.getAppRuleSetting("ctx_stale").mode == fcitx::LotusMode::SurroundingText);
     config.setValueByPath("AutoMode", "True");
+    config.setValueByPath("RememberAutoMode", "True");
     engine.setConfig(config);
     check("prefer client preedit without rewriting mode", currentMode() == fcitx::LotusMode::Preedit && *engine.config().mode == fcitx::LotusMode::SurroundingText);
     if (!sendKey(engine, entry, first, FcitxKey_a, true)) {
@@ -49,6 +51,14 @@ int main() {
     loseFocus(engine, entry, second);
     gainFocus(engine, entry, first);
     check("return to original app without old word", currentMode() == fcitx::LotusMode::Preedit && first.inputPanel().clientPreedit().toString().empty());
+    fcitx::RawConfig pins;
+    pins.setValueByPath("Rules/0/App", "editor");
+    pins.setValueByPath("Rules/0/Mode", "0");
+    engine.setSubConfig("app_rules", pins);
+    check("pin overrides active mode", currentMode() == fcitx::LotusMode::Off);
+    pins.setValueByPath("Rules/0/App", "other");
+    engine.setSubConfig("app_rules", pins);
+    check("unpin resumes Auto", currentMode() == fcitx::LotusMode::Preedit);
     config.setValueByPath("AutoMode", "False");
     engine.setConfig(config);
     check("disable restores manual default", currentMode() == fcitx::LotusMode::SurroundingText);

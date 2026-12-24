@@ -111,16 +111,20 @@ namespace fcitx {
         lotusEngine_->setOptions(option);
     }
 
+    bool LotusState::routeAllowed(DeliveryRoute route) const {
+        return (blockedRoutes_ & deliveryBit(route)) == 0 || !*engine_.config().autoMode || !*engine_.config().rememberAutoMode;
+    }
+
     bool LotusState::vkUsable() const {
-        return *engine_.config().preferVirtualKeyboard && LotusWlrVirtualKeyboard::instance().available();
+        return routeAllowed(DeliveryRoute::Wayland) && *engine_.config().preferVirtualKeyboard && LotusWlrVirtualKeyboard::instance().available();
     }
 
     bool LotusState::x11Usable() const {
-        return *engine_.config().preferVirtualKeyboard && getEnv("WAYLAND_DISPLAY").empty() && LotusX11Keyboard::instance().available();
+        return routeAllowed(DeliveryRoute::X11) && *engine_.config().preferVirtualKeyboard && getEnv("WAYLAND_DISPLAY").empty() && LotusX11Keyboard::instance().available();
     }
 
     bool LotusState::ahUsable() const {
-        return *engine_.config().preferVirtualKeyboard && supportsAppHook(getFrontendName(&ic_)) && engine_.appHook().ready(engine_.appHookPid());
+        return routeAllowed(DeliveryRoute::AppHook) && *engine_.config().preferVirtualKeyboard && supportsAppHook(getFrontendName(&ic_)) && engine_.appHook().ready(engine_.appHookPid());
     }
 
     bool LotusState::injectionUsable() const {
@@ -151,14 +155,31 @@ namespace fcitx {
     }
 
     void LotusState::measureRoute(DeliveryRoute route) {
+        if (autoKey_ && *engine_.config().autoMode && *engine_.config().rememberAutoMode && measurement_.route != DeliveryRoute::None &&
+            measurement_.route != route) {
+            // An alternative is attempted only when the previous route rejected the entire burst.
+            engine_.autoSession().failure(*autoKey_, measurement_.route);
+        }
         engine_.diagnostics().route(measurement_, route);
     }
 
     void LotusState::finishMeasurement(DeliveryOutcome outcome) {
+        if (autoKey_ && *engine_.config().autoMode && *engine_.config().rememberAutoMode && measurement_.generation != 0 &&
+            outcome != DeliveryOutcome::Cancelled && canDeliverReplacement()) {
+            if (outcome == DeliveryOutcome::Acknowledged) {
+                engine_.autoSession().success(*autoKey_, currentMode(), measurement_.route);
+            } else if (outcome != DeliveryOutcome::SentOnly) {
+                engine_.autoSession().failure(*autoKey_, measurement_.route);
+            }
+        }
         engine_.diagnostics().finish(measurement_, outcome, now(CLOCK_MONOTONIC));
     }
 
     void LotusState::sendBackspaceUinput(size_t count, uint32_t preDelay, uint32_t interval, uint32_t postDelay) {
+        if (!routeAllowed(DeliveryRoute::Uinput)) {
+            recoverReplacement(DeliveryResult::Rejected);
+            return;
+        }
         measureRoute(DeliveryRoute::Uinput);
         const auto result = sendKbMsg(KbOp::Backspace, count, preDelay, interval, postDelay);
         if (result != DeliveryResult::Pending) {
@@ -286,6 +307,9 @@ namespace fcitx {
         }
         const std::u32string commitText = pullCommitString();
         lotus::fcitx_text::commit(&ic_, commitText, lastCommitTime_);
+        if (!commitText.empty() && autoKey_ && *engine_.config().autoMode && *engine_.config().rememberAutoMode && canDeliverReplacement()) {
+            engine_.autoSession().success(*autoKey_, LotusMode::Preedit, DeliveryRoute::None);
+        }
         ic_.inputPanel().reset();
         const std::u32string preeditText = pullPreeditString();
         if (!preeditText.empty()) {
@@ -780,7 +804,7 @@ namespace fcitx {
         const pid_t hookPid        = engine_.appHookPid();
         const bool  hookEnabled    = *engine_.config().preferVirtualKeyboard;
         const bool  hookRegistered = engine_.appHook().ready(hookPid);
-        const bool  hookReady      = allowAppHook && hookEnabled && supportsAppHook(frontend) && hookRegistered;
+        const bool  hookReady      = allowAppHook && routeAllowed(DeliveryRoute::AppHook) && hookEnabled && supportsAppHook(frontend) && hookRegistered;
         LOTUS_DEBUG("AppHook selection: allowed=" + std::to_string(allowAppHook) + " enabled=" + std::to_string(hookEnabled) + " pid=" + std::to_string(hookPid) +
                     " frontend=" + frontend + " registered=" + std::to_string(hookRegistered) + " echo=" + std::to_string(echoFrontend) + " ready=" + std::to_string(hookReady) +
                     " selected=" + std::to_string(allowAppHook && hookReady));

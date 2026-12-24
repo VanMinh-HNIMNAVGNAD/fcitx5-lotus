@@ -21,6 +21,7 @@
 #include "common-protocol.h"
 #include "lotus-recovery.h"
 #include "lotus-diagnostics.h"
+#include "lotus-auto-session.h"
 #include "lotus-utils.h"
 
 #include <chrono>
@@ -31,6 +32,7 @@
 #include <fcitx-utils/event.h>
 #include <fcitx/inputcontext.h>
 #include <memory>
+#include <optional>
 #include <string_view>
 
 namespace fcitx {
@@ -175,6 +177,8 @@ namespace fcitx {
         bool                                  appHookPending_        = false; ///< Context-local AppHook replacement, including completion processing
         std::u32string                        pendingCommitString_;
         std::u32string                        pendingRemovedText_;
+        std::optional<AutoSessionKey>         autoKey_;
+        DeliveryRoutes                        blockedRoutes_ = 0;
         std::string_view                      autoReason_;
         bool                                  autoForward_        = false;
         bool                                  modeRefreshPending_ = false;
@@ -285,6 +289,9 @@ namespace fcitx {
 
         /// @brief Ends the request without replaying a possibly applied deletion.
         void recoverReplacement(DeliveryResult result);
+
+        /// @brief Check session exclusions for automatic choices only.
+        [[nodiscard]] bool routeAllowed(DeliveryRoute route) const;
 
         /// @brief Hold mode changes while composing or delivering a word.
         [[nodiscard]] bool busyForModeChange() const;

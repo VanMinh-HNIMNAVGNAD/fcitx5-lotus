@@ -401,6 +401,9 @@ namespace fcitx {
     }
 
     void LotusEngine::populateConfig() {
+        if (!*config_.autoMode || !*config_.rememberAutoMode) {
+            autoSession_.clear();
+        }
         refreshEngine();
         refreshOption();
         updateCharsetAction(nullptr);
@@ -425,14 +428,24 @@ namespace fcitx {
             appRulesTables_.load(config, true);
             {
                 std::scoped_lock lock(appRulesMutex_);
+                std::unordered_set<std::string> configured;
+                for (const auto& rule : *appRulesTables_.rules) {
+                    configured.insert(*rule.app);
+                }
                 for (auto it = appRules_.begin(); it != appRules_.end();) {
                     if (!it->first.starts_with("ctx_")) {
+                        if (!configured.contains(it->first)) {
+                            autoSession_.retry(it->first);
+                        }
                         it = appRules_.erase(it);
                     } else {
                         ++it;
                     }
                 }
                 for (const auto& rule : *appRulesTables_.rules) {
+                    if (rule.app->starts_with("ctx_")) {
+                        continue;
+                    }
                     appRules_[*rule.app] = {
                         .mode              = intToMode(*rule.mode),
                         .commitInterval    = *rule.commitInterval,
@@ -454,6 +467,8 @@ namespace fcitx {
         state.autoForward_ = false;
         state.autoReason_  = {};
         if (!*config_.autoMode) {
+            state.autoKey_.reset();
+            state.blockedRoutes_ = 0;
             return getAppRule(program);
         }
         auto& ic = state.ic_;
@@ -473,8 +488,37 @@ namespace fcitx {
             caps.editable      = ic.capabilityFlags().test(CapabilityFlag::SurroundingText);
             caps.surrounding   = caps.editable && ic.surroundingText().isValid();
             caps.panelPreedit  = !instance_.userInterfaceManager().currentUI().empty();
-            if ((!caps.clientPreedit && !caps.surrounding) || (input.manual && isUinputMode(*input.manual))) {
-                caps.delivery = state.injectionUsable() || (kbSender_.ensureConnected() && kbSender_.writable());
+            state.blockedRoutes_ = 0;
+            state.autoKey_.reset();
+            if (*config_.rememberAutoMode) {
+                state.autoKey_ = AutoSessionKey{program, getFrontendName(&ic), ic.display(), getEnv("WAYLAND_DISPLAY"), getEnv("DISPLAY")};
+                input.stable = autoSession_.observe(*state.autoKey_).stable;
+            }
+            const bool needsDelivery = input.manual ? isUinputMode(*input.manual)
+                                                    : ((!caps.clientPreedit && !caps.surrounding) || (input.stable && isUinputMode(*input.stable)));
+            if (needsDelivery && state.autoKey_) {
+                DeliveryRoutes connected = 0;
+                if (state.ahUsable()) {
+                    connected |= deliveryBit(DeliveryRoute::AppHook);
+                }
+                if (state.vkUsable()) {
+                    connected |= deliveryBit(DeliveryRoute::Wayland);
+                }
+                if (state.x11Usable()) {
+                    connected |= deliveryBit(DeliveryRoute::X11);
+                }
+                if (kbSender_.probe()) {
+                    connected |= deliveryBit(DeliveryRoute::Uinput);
+                }
+                const auto history = autoSession_.observe(*state.autoKey_, connected);
+                state.blockedRoutes_ = input.manual ? 0 : history.blocked;
+                const auto eligible = static_cast<DeliveryRoutes>(connected & ~state.blockedRoutes_);
+                caps.delivery = connected != 0;
+                // A fallback must not send a SuperSmooth burst via an untested route.
+                caps.superSmooth = eligible != 0 && (eligible & ~history.verifiedSuper) == 0;
+                input.deliveryFailed = eligible == 0;
+            } else if (needsDelivery) {
+                caps.delivery = state.injectionUsable() || kbSender_.probe();
             }
         }
         // Keep an in-progress word on its original mode even when an app
@@ -484,6 +528,8 @@ namespace fcitx {
         }
         const auto decision = chooseAutoMode(input);
         if (decision.discard) {
+            state.autoKey_.reset();
+            state.blockedRoutes_ = 0;
             state.discardForAppChange();
         }
         state.autoForward_ = !decision.mode;
@@ -990,6 +1036,9 @@ namespace fcitx {
                 auto delimiterPos = line.find('=');
                 if (delimiterPos != std::string::npos) {
                     std::string              app   = line.substr(0, delimiterPos);
+                    if (app.starts_with("ctx_")) {
+                        continue;
+                    }
                     std::string              rest  = line.substr(delimiterPos + 1);
                     std::vector<std::string> parts = stringutils::split(rest, ",");
                     if (parts.empty()) {
@@ -1085,6 +1134,11 @@ namespace fcitx {
     }
 
     void LotusEngine::setAppRule(const std::string& appName, LotusMode mode) {
+        if (appName.starts_with("ctx_")) {
+            std::scoped_lock lock(appRulesMutex_);
+            appRules_[appName].mode = mode;
+            return;
+        }
         auto rules = *appRulesTables_.rules;
 
         bool found = false;
@@ -1361,6 +1415,7 @@ namespace fcitx {
     }
 
     void LotusEngine::clearAppRule(const std::string& appName) {
+        autoSession_.retry(appName);
         {
             std::scoped_lock lock(appRulesMutex_);
             appRules_.erase(appName);

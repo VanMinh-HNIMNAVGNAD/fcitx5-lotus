@@ -34,6 +34,7 @@
 #include "lotus-kb-sender.h"
 #include "lotus-runtime.h"
 #include "lotus-diagnostics.h"
+#include "lotus-auto-session.h"
 #include "lotus-auto-mode.h"
 #include "apphook/lotus-apphook-server.h"
 
@@ -86,6 +87,11 @@ namespace fcitx {
          * @return True when the mouse watcher is connected or the keyboard socket is open.
          */
         [[nodiscard]] bool uinputServerAvailable() const;
+
+        /// @brief Session-only mode preferences and connection failures, owned by the main loop.
+        AutoSession& autoSession() {
+            return autoSession_;
+        }
 
         /// @brief Main-loop aggregate diagnostics for the current session.
         DeliveryDiagnostics& diagnostics() {
@@ -288,6 +294,7 @@ namespace fcitx {
         /// @brief Resolve user overrides and capabilities without rewriting Mode or application rules.
         LotusMode resolveMode(LotusState& state, const std::string& program, bool continuing);
 
+        AutoSession                                          autoSession_;
         DeliveryRoute                                        lastRoute_ = DeliveryRoute::None;
         DeliveryDiagnostics                                  diagnostics_;
         LotusRuntime                                         runtime_;
