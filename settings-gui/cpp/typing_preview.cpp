@@ -60,10 +60,14 @@ QVariantMap SettingsBackend::previewTypingForApp(const QString& input, const QSt
     for (const auto& item : std::as_const(macros_)) {
         const auto macro = item.toMap();
         if (!macro.value(QStringLiteral("invalid")).toBool()) {
-            table->set(macro.value(QStringLiteral("key")).toString().toStdString(), macro.value(QStringLiteral("value")).toString().toStdString());
+            table->setForApp(macro.value(QStringLiteral("app")).toString().toStdString(), macro.value(QStringLiteral("key")).toString().toStdString(),
+                             macro.value(QStringLiteral("value")).toString().toStdString());
         }
     }
     processor.setMacroTable(std::move(table));
+    if (enabled("EnableScopedMacros", false)) {
+        processor.setMacroApplication(app.toStdString());
+    }
 
     // Reuse the sorted dictionary across edits of the sample. Only the processor
     // holds composition state and it never outlives this call.

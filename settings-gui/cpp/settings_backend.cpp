@@ -112,6 +112,14 @@ namespace {
                     }
                 }
             } else {
+                if (id == QLatin1String("macros")) {
+                    for (auto name : {"App", "Group"}) {
+                        const auto field = fields.value(QLatin1String(name));
+                        if (!field.isUndefined() && (!field.isString() || field.toString().trimmed() != field.toString())) {
+                            return false;
+                        }
+                    }
+                }
                 const QString key = fields.value(QStringLiteral("Key")).toString();
                 if (key.trimmed().isEmpty() || !fields.value(QStringLiteral("Value")).isString() || (id == QLatin1String("macros") && !SettingsBackend::isValidMacroKey(key))) {
                     return false;
@@ -503,7 +511,10 @@ namespace {
             const QString ka  = a.toMap().value(QStringLiteral("key")).toString();
             const QString kb  = b.toMap().value(QStringLiteral("key")).toString();
             const int     cmp = QString::compare(ka, kb, Qt::CaseInsensitive);
-            return (cmp != 0) ? (cmp < 0) : (ka < kb);
+            if (cmp != 0 || ka != kb) {
+                return cmp != 0 ? cmp < 0 : ka < kb;
+            }
+            return a.toMap().value(QStringLiteral("app")).toString() < b.toMap().value(QStringLiteral("app")).toString();
         });
     }
 
@@ -908,6 +919,8 @@ void SettingsBackend::loadMacros(const QVariantList& items) {
             {QStringLiteral("key"), key},
             {QStringLiteral("value"), val},
             {QStringLiteral("invalid"), !isValidMacroKey(key)},
+            {QStringLiteral("app"), item.value(QStringLiteral("App")).toString()},
+            {QStringLiteral("group"), item.value(QStringLiteral("Group")).toString()},
         });
     }
     sortMacros(macros_);
@@ -1312,10 +1325,18 @@ bool SettingsBackend::applyAll() {
         payload.reserve(macros_.size());
         for (const QVariant& itemVar : std::as_const(macros_)) {
             const QVariantMap m = itemVar.toMap();
-            payload.append(QVariantMap{
+            QVariantMap row{
                 {QStringLiteral("Key"), m.value(QStringLiteral("key")).toString()},
                 {QStringLiteral("Value"), m.value(QStringLiteral("value")).toString()},
-            });
+            };
+            if (metadata_.contains(QStringLiteral("EnableScopedMacros"))) {
+                row.insert(QStringLiteral("App"), m.value(QStringLiteral("app")).toString());
+                row.insert(QStringLiteral("Group"), m.value(QStringLiteral("group")).toString());
+            } else if (!m.value(QStringLiteral("app")).toString().isEmpty() || !m.value(QStringLiteral("group")).toString().isEmpty()) {
+                emit toastRequested(translate("This addon cannot save application macros."));
+                return false;
+            }
+            payload.append(row);
         }
         if (!dbusClient_.setSubConfigList(QStringLiteral("lotus-macro"), QStringLiteral("Macro"), payload)) {
             fcitxOffline_ = !dbusClient_.isConnected();
@@ -1486,7 +1507,7 @@ QStringList SettingsBackend::sectionConfigKeys(const QString& sectionId) const {
     if (sectionId == QLatin1String("macro_behavior")) {
         return {
             QStringLiteral("EnableMacro"), QStringLiteral("CapitalizeMacro"), QStringLiteral("EnableMacroInOffMode"), QStringLiteral("MacroSkipTriggerModifier"),
-            QStringLiteral("TimeFormat"),  QStringLiteral("DateFormat"),
+            QStringLiteral("TimeFormat"),  QStringLiteral("DateFormat"), QStringLiteral("EnableScopedMacros"),
         };
     }
     if (sectionId == QLatin1String("dict_status")) {
@@ -1759,6 +1780,7 @@ QVariantList SettingsBackend::getSectionResetChanges(const QString& sectionId) c
         {QStringLiteral("DefaultBackspaceInterval"), "Backspace Interval (ms)"},
         {QStringLiteral("DefaultPostDelay"), "Post Delay (ms)"},
         {QStringLiteral("EnableMacro"), "Enable Macros"},
+        {QStringLiteral("EnableScopedMacros"), "Application macros"},
         {QStringLiteral("CapitalizeMacro"), "Match Case"},
         {QStringLiteral("EnableMacroInOffMode"), "Off-Mode Macros"},
         {QStringLiteral("MacroSkipTriggerModifier"), "Skip Modifier"},
@@ -2094,34 +2116,43 @@ bool SettingsBackend::isValidMacroKey(const QString& key) {
 }
 
 void SettingsBackend::upsertMacro(const QString& oldKey, const QString& newKey, const QString& val) {
-    const QString trimmedKey = newKey.trimmed();
-    const QString trimmedVal = val.trimmed();
-    if (trimmedKey.isEmpty() || trimmedVal.isEmpty()) {
+    upsertScopedMacro(oldKey, {}, newKey, val.trimmed(), {}, {});
+}
+
+void SettingsBackend::upsertScopedMacro(const QString& oldKey, const QString& oldApp, const QString& key, const QString& value, const QString& group, const QString& app) {
+    const auto name  = key.trimmed();
+    const auto scope = app.trimmed();
+    if (name.isEmpty() || value.trimmed().isEmpty()) {
         return;
     }
-
-    for (qsizetype i = macros_.size() - 1; i >= 0; --i) {
-        const QString existingKey = macros_.at(i).toMap().value(QStringLiteral("key")).toString();
-        if ((!oldKey.isEmpty() && existingKey == oldKey) || existingKey == trimmedKey) {
-            macros_.removeAt(i);
+    for (qsizetype i = macros_.size(); i > 0; --i) {
+        const auto row      = macros_.at(i - 1).toMap();
+        const auto rowKey   = row.value(QStringLiteral("key")).toString();
+        const auto rowScope = row.value(QStringLiteral("app")).toString();
+        if ((!oldKey.isEmpty() && rowKey == oldKey && rowScope == oldApp) || (rowKey == name && rowScope == scope)) {
+            macros_.removeAt(i - 1);
         }
     }
-
     macros_.append(QVariantMap{
-        {QStringLiteral("key"), trimmedKey},
-        {QStringLiteral("value"), trimmedVal},
-        {QStringLiteral("invalid"), !isValidMacroKey(trimmedKey)},
+        {QStringLiteral("key"), name},
+        {QStringLiteral("value"), value},
+        {QStringLiteral("group"), group.trimmed()},
+        {QStringLiteral("app"), scope},
+        {QStringLiteral("invalid"), !isValidMacroKey(name)},
     });
-
     sortMacros(macros_);
-
     recomputeDerivedState();
     emit stateChanged();
 }
 
 void SettingsBackend::removeMacro(const QString& key) {
-    for (int i = 0; i < macros_.size(); ++i) {
-        if (macros_.at(i).toMap().value(QStringLiteral("key")).toString() == key) {
+    removeScopedMacro(key, {});
+}
+
+void SettingsBackend::removeScopedMacro(const QString& key, const QString& app) {
+    for (qsizetype i = 0; i < macros_.size(); ++i) {
+        const auto row = macros_.at(i).toMap();
+        if (row.value(QStringLiteral("key")).toString() == key && row.value(QStringLiteral("app")).toString() == app) {
             macros_.removeAt(i);
             recomputeDerivedState();
             emit stateChanged();
@@ -2508,6 +2539,15 @@ bool SettingsBackend::importBackup(const QString& fileUrl, const QVariantMap& co
     for (const auto& section : kBackupLists) {
         const auto id = QLatin1String(section.id);
         if (components.value(id).toBool()) {
+            if (id == QLatin1String("macros") && !metadata_.contains(QStringLiteral("EnableScopedMacros"))) {
+                for (const auto& row : obj.value(id).toArray()) {
+                    const auto fields = row.toObject();
+                    if (!fields.value(QStringLiteral("App")).toString().isEmpty() || !fields.value(QStringLiteral("Group")).toString().isEmpty()) {
+                        emit toastRequested(translate("This addon cannot save application macros."));
+                        return false;
+                    }
+                }
+            }
             if (!validList(section, obj.value(id))) {
                 emit toastRequested(translate("Invalid backup file") + QStringLiteral(" - ") + translate(section.title));
                 return false;

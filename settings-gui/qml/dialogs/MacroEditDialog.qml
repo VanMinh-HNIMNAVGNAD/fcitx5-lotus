@@ -14,32 +14,43 @@ LC.OverlayDialog {
 
     acceptEnabled: false
     maximumWidth: 480
-    maximumHeight: isEdit ? 420 : 360
+    maximumHeight: 540
     title: isEdit ? I18n.tr("Edit Macro") : I18n.tr("Add Macro")
 
     property bool isEdit: false
     property string originalKey: ""
+    property string originalApp: ""
+    readonly property bool extended: Backend.values.EnableScopedMacros !== undefined
+    readonly property bool duplicate: (Backend.macros || []).some(m =>
+        (m.app || "") === appField.text.trim() && m.key.toLowerCase() === trimmedKey.toLowerCase()
+        && !(m.key === originalKey && (m.app || "") === originalApp))
 
     readonly property string trimmedKey: keyField.text.trim()
     readonly property string trimmedExpansion: expansionEdit.text.trim()
     readonly property bool keyInvalid: trimmedKey.length > 0 && !Backend.isValidMacroKey(trimmedKey)
-    readonly property bool canSave: trimmedKey.length > 0 && trimmedExpansion.length > 0 && !keyInvalid
+    readonly property bool canSave: trimmedKey.length > 0 && trimmedExpansion.length > 0 && !keyInvalid && !duplicate
 
-    signal saved(string oldKey, string newKey, string value)
-    signal removed(string key)
+    signal saved(string oldKey, string oldApp, string newKey, string value, string group, string app)
+    signal removed(string key, string app)
 
     function openForAdd() {
         isEdit = false
         originalKey = ""
+        originalApp = ""
+        groupField.text = ""
+        appField.text = ""
         keyField.text = ""
         expansionEdit.text = ""
         opened = true
         keyField.forceActiveFocus()
     }
 
-    function openForEdit(key, value) {
+    function openForEdit(key, value, group, app) {
         isEdit = true
         originalKey = key
+        originalApp = app || ""
+        groupField.text = group || ""
+        appField.text = originalApp
         keyField.text = key
         expansionEdit.text = value
         opened = true
@@ -49,7 +60,7 @@ LC.OverlayDialog {
     function submit() {
         if (!canSave)
             return
-        saved(originalKey, trimmedKey, trimmedExpansion)
+        saved(originalKey, originalApp, trimmedKey, expansionEdit.text, groupField.text.trim(), appField.text.trim())
         close()
     }
 
@@ -71,8 +82,8 @@ LC.OverlayDialog {
             outlined: true
             placeholderText: I18n.tr("e.g. vn, branch, cnow")
             font.family: DC.Style.monoFontFamily
-            isError: root.keyInvalid
-            supportingText: root.keyInvalid
+            isError: root.keyInvalid || root.duplicate
+            supportingText: root.duplicate ? I18n.tr("This key already exists in this scope.") : root.keyInvalid
                 ? I18n.tr("Macro keys cannot contain spaces or special characters.")
                 : ""
             onAccepted: {
@@ -81,6 +92,24 @@ LC.OverlayDialog {
                 else
                     expansionEdit.forceActiveFocus()
             }
+        }
+    }
+
+    RowLayout {
+        width: parent.width
+        visible: root.extended
+        spacing: DC.Style.spacingS
+        DW.DTextField {
+            id: groupField
+            Layout.fillWidth: true
+            labelText: I18n.tr("Group")
+            placeholderText: I18n.tr("Optional group")
+        }
+        DW.DTextField {
+            id: appField
+            Layout.fillWidth: true
+            labelText: I18n.tr("Application ID")
+            placeholderText: I18n.tr("All applications")
         }
     }
 
@@ -141,7 +170,7 @@ LC.OverlayDialog {
             variant: "tonal"
             danger: true
             onClicked: {
-                root.removed(root.originalKey)
+                root.removed(root.originalKey, root.originalApp)
                 root.close()
             }
         }

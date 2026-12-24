@@ -53,7 +53,8 @@ Item {
             var m = items[i]
             var keyStr = String(m.key || "").toLowerCase()
             var valStr = String(m.value || "").toLowerCase()
-            if (keyStr.indexOf(q) !== -1 || valStr.indexOf(q) !== -1)
+            if (keyStr.includes(q) || valStr.includes(q) || String(m.app || "").toLowerCase().includes(q)
+                || String(m.group || "").toLowerCase().includes(q))
                 out.push(m)
         }
         return out
@@ -67,11 +68,13 @@ Item {
         ListModelSync.syncByKey(
             macrosModel,
             filteredMacros,
-            function(m) { return String(m.key || "") },
+            function(m) { return JSON.stringify([m.app || "", m.key || ""]) },
             function(m) {
                 return {
                     keyText: String(m.key || ""),
                     valueText: String(m.value || ""),
+                    appText: String(m.app || ""),
+                    groupText: String(m.group || ""),
                     invalidKey: Boolean(m.invalid)
                 }
             }
@@ -91,16 +94,6 @@ Item {
         if (!Backend.values || Backend.values[key] === undefined)
             return fallback
         return String(Backend.values[key])
-    }
-
-    function formatPreview(val) {
-        var text = String(val || "")
-        if (text.indexOf("\n") === -1)
-            return text
-        var lines = text.split("\n")
-        for (var i = 0; i < lines.length; i++)
-            lines[i] = lines[i].trim()
-        return lines.join(" ⏎ ")
     }
 
     LC.SettingsPage {
@@ -135,6 +128,18 @@ Item {
                             onToggled: function(val) {
                                 Backend.setValue("EnableMacro", val)
                             }
+                        }
+                    }
+
+                    LC.SettingRow {
+                        Layout.fillWidth: true
+                        visible: Backend.values.EnableScopedMacros !== undefined
+                        title: I18n.tr("Application macros")
+                        subtitle: I18n.tr("An application macro takes priority over a global macro with the same key.")
+                        showSeparator: true
+                        DW.DToggle {
+                            checked: pageRoot.boolSetting("EnableScopedMacros", false)
+                            onToggled: val => Backend.setValue("EnableScopedMacros", val)
                         }
                     }
 
@@ -308,6 +313,8 @@ Item {
                                 id: macroRow
                                 required property string keyText
                                 required property string valueText
+                                required property string appText
+                                required property string groupText
                                 required property bool invalidKey
                                 required property int index
 
@@ -328,7 +335,7 @@ Item {
                                         anchors.fill: parent
                                         hoverEnabled: true
                                         cursorShape: Qt.PointingHandCursor
-                                        onClicked: macroEditDialog.openForEdit(macroRow.keyText, macroRow.valueText)
+                                        onClicked: macroEditDialog.openForEdit(macroRow.keyText, macroRow.valueText, macroRow.groupText, macroRow.appText)
                                     }
 
                                     DW.DTooltipHost {
@@ -366,15 +373,27 @@ Item {
                                             }
                                         }
 
-                                        DW.StyledText {
+                                        ColumnLayout {
                                             Layout.fillWidth: true
-                                            Layout.alignment: Qt.AlignVCenter
-                                            text: pageRoot.formatPreview(macroRow.valueText)
-                                            font.pixelSize: DC.Style.fontSizeMedium
-                                            color: macroRow.invalidKey ? DC.Style.onErrorContainer : DC.Style.surfaceText
-                                            maximumLineCount: 2
-                                            wrapMode: Text.WordWrap
-                                            elide: Text.ElideRight
+                                            spacing: DC.Style.spacingXXS
+                                            DW.StyledText {
+                                                Layout.fillWidth: true
+                                                text: [macroRow.groupText, macroRow.appText || I18n.tr("All applications")].filter(Boolean).join(" · ")
+                                                textFormat: Text.PlainText
+                                                font.pixelSize: DC.Style.fontSizeSmall
+                                                color: DC.Style.primary
+                                                elide: Text.ElideRight
+                                            }
+                                            DW.StyledText {
+                                                Layout.fillWidth: true
+                                                text: macroRow.valueText
+                                                textFormat: Text.PlainText
+                                                font.pixelSize: DC.Style.fontSizeMedium
+                                                color: macroRow.invalidKey ? DC.Style.onErrorContainer : DC.Style.surfaceText
+                                                maximumLineCount: 3
+                                                wrapMode: Text.Wrap
+                                                elide: Text.ElideRight
+                                            }
                                         }
 
                                         DW.DIcon {
@@ -403,11 +422,11 @@ Item {
 
     LD.MacroEditDialog {
         id: macroEditDialog
-        onSaved: function(oldKey, newKey, value) {
-            Backend.upsertMacro(oldKey, newKey, value)
+        onSaved: function(oldKey, oldApp, newKey, value, group, app) {
+            Backend.upsertScopedMacro(oldKey, oldApp, newKey, value, group, app)
         }
-        onRemoved: function(key) {
-            Backend.removeMacro(key)
+        onRemoved: function(key, app) {
+            Backend.removeScopedMacro(key, app)
         }
     }
 }

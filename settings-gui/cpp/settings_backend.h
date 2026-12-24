@@ -105,6 +105,10 @@ class SettingsBackend : public QObject {
 
     Q_INVOKABLE void                             upsertMacro(const QString& oldKey, const QString& newKey, const QString& val);
     Q_INVOKABLE void                             removeMacro(const QString& key);
+    /** @brief Edit one macro identified by (application, key). Group names do not affect lookup. */
+    Q_INVOKABLE void upsertScopedMacro(const QString& oldKey, const QString& oldApp, const QString& key, const QString& value, const QString& group, const QString& app);
+    /** @brief Remove only the specified application override or global macro. */
+    Q_INVOKABLE void removeScopedMacro(const QString& key, const QString& app);
     Q_INVOKABLE [[nodiscard]] static bool        isValidMacroKey(const QString& key);
 
     Q_INVOKABLE void                             addWord(const QString& word);
