@@ -22,6 +22,7 @@
 #ifndef _LOTUS_KEY_PROCESSOR_H_
 #define _LOTUS_KEY_PROCESSOR_H_
 
+#include "developer-mode.h"
 #include "dictionary.h"
 #include "encoder.h"
 #include "engine.h"
@@ -91,6 +92,7 @@ namespace lotus {
         std::optional<BracketTransformMode> bracketTransform = std::nullopt; // "[ -> ơ, ] -> ư" mode
         std::string                         timeFormat       = "%H:%M";      // Format of the $TIME macro
         std::string                         dateFormat       = "%d/%m/%Y";   // Format of the $DATE macro
+        bool                                developerMode    = false;         // Protect addresses and code tokens
     };
 
     /**
@@ -165,6 +167,9 @@ namespace lotus {
          * @param dictionary Dictionary, shared with the other input contexts (null disables the lookups).
          */
         void setDictionary(std::shared_ptr<const Dictionary> dictionary);
+
+        /** @brief Set explicit raw spelling exceptions, independent of the Vietnamese dictionary. */
+        void setDeveloperExceptions(std::shared_ptr<const Dictionary> exceptions);
 
         /**
          * @brief Processes one key event, like Go's preeditProcessKeyEvent.
@@ -392,6 +397,16 @@ namespace lotus {
          * @return strftime pattern ("%H:%M", ...).
          */
         [[nodiscard]] static std::string strftimePattern(std::string_view layout);
+
+        /** @brief Return a handled result or defer to the ordinary Vietnamese processor. */
+        [[nodiscard]] std::optional<bool> processDeveloperKey(uint32_t keyVal, KeyStates states);
+
+        /** @brief Resolve explicit exceptions, keywords and macros at a boundary. */
+        [[nodiscard]] std::optional<bool> finishDeveloperWord(char32_t key);
+
+        std::shared_ptr<const Dictionary> developerExceptions_;
+        std::u32string                    rawKeys_;
+        DeveloperToken                    token_ = DeveloperToken::Text;
 
         // Go: the FcitxBambooEngine fields.
         Engine                            engine_;

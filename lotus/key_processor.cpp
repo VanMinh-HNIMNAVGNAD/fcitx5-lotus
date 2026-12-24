@@ -116,9 +116,115 @@ namespace lotus {
         dictionary_ = std::move(dictionary);
     }
 
+    void KeyProcessor::setDeveloperExceptions(std::shared_ptr<const Dictionary> exceptions) {
+        developerExceptions_ = std::move(exceptions);
+    }
+
+    std::optional<bool> KeyProcessor::processDeveloperKey(uint32_t keyVal, KeyStates states) {
+        const auto key = static_cast<char32_t>(keyVal);
+        // A rebuilt preedit has no trustworthy original keys. Leave that word alone.
+        if (rawKeys_.empty() && !preedit_.empty()) {
+            return std::nullopt;
+        }
+        if (!isValidState(states)) {
+            if (!preedit_.empty()) {
+                commitPreedit();
+            }
+            return false;
+        }
+        if (keyVal == kFcitxBackSpace) {
+            if (token_ == DeveloperToken::Text) {
+                return std::nullopt;
+            }
+            rawKeys_.pop_back();
+            token_ = developerToken(rawKeys_);
+            if (token_ == DeveloperToken::Text) {
+                // Removing the marker should restore the same preedit as typing just the prefix.
+                const auto prefix = std::exchange(rawKeys_, {});
+                engine_.reset();
+                preedit_.clear();
+                for (const auto ch : prefix) {
+                    processKey(ch, {});
+                }
+            } else {
+                updatePreedit(rawKeys_);
+            }
+            return true;
+        }
+        const bool printable = key >= U'!' && key <= U'~';
+        if (printable && (token_ == DeveloperToken::Text || continuesToken(token_, key) || key == U'@' || key == U'/' || key == U'\\')) {
+            // A long URL or identifier should not grow the candidate window without bound.
+            constexpr std::size_t kMaxToken = 256;
+            if (rawKeys_.size() >= kMaxToken) {
+                commit_ = std::move(rawKeys_);
+                rawKeys_.clear();
+                token_ = token_ == DeveloperToken::Text ? DeveloperToken::Identifier : token_;
+                engine_.reset();
+            }
+            rawKeys_.push_back(key);
+            if (rawKeys_ == U"//" || rawKeys_ == U"/*") {
+                // A leading comment marker does not make the following prose a path.
+                commitPreeditAndReset(rawKeys_);
+                return true;
+            }
+            if (token_ != DeveloperToken::Address) {
+                token_ = std::max(token_, developerToken(rawKeys_));
+            }
+            if (token_ != DeveloperToken::Text) {
+                engine_.reset();
+                updatePreedit(rawKeys_);
+                return true;
+            }
+            if (engine_.canProcessKey(key) || (options_.macroEnabled && key >= U'0' && key <= U'9')) {
+                return std::nullopt;
+            }
+            rawKeys_.pop_back();
+        }
+        if (rawKeys_.empty()) {
+            return std::nullopt;
+        }
+        return finishDeveloperWord(key);
+    }
+
+    std::optional<bool> KeyProcessor::finishDeveloperWord(char32_t key) {
+        const bool explicitRaw = developerExceptions_ && developerExceptions_->hasWord(case_map::toLower(rawKeys_));
+        if (token_ == DeveloperToken::Text && !explicitRaw && !developerKeyword(rawKeys_)) {
+            return std::nullopt;
+        }
+        std::u32string text      = rawKeys_;
+        const bool     wordBreak = utils::isWordBreakSymbol(key);
+        bool           expanded  = false;
+        if ((wordBreak || key == kFcitxTab) && options_.macroEnabled && !macroTableEmpty() && token_ != DeveloperToken::Address) {
+            if (const auto value = macroTable_->get(text)) {
+                text     = expandMacro(text, *value);
+                expanded = true;
+            }
+        }
+        if (!expanded && token_ == DeveloperToken::Text && !explicitRaw) {
+            const auto vn = getProcessedString(toMask(Mode::VietnameseMode) | toMask(Mode::LowerCase));
+            if (dictionary_ && dictionary_->hasWord(vn)) {
+                return std::nullopt;
+            }
+        }
+        if (wordBreak) {
+            text.push_back(key);
+        }
+        commitPreeditAndReset(std::move(text));
+        return wordBreak || expanded;
+    }
+
     bool KeyProcessor::processKey(uint32_t keyVal, KeyStates states) {
+        if ((options_.developerMode || token_ != DeveloperToken::Text) && !shouldRestoreKeyStrokes_) {
+            if (const auto result = processDeveloperKey(keyVal, states)) {
+                updateLastKeyWithShift(keyVal, states);
+                return *result;
+            }
+        }
         // Go defers updateLastKeyWithShift, so the bookkeeping runs on every return path.
         const bool accepted = preeditProcessKeyEvent(keyVal, states);
+        if (options_.developerMode && !rawKeys_.empty() && keyVal == kFcitxBackSpace) {
+            rawKeys_ = getProcessedString(toMask(Mode::EnglishMode) | toMask(Mode::FullText));
+        }
         updateLastKeyWithShift(keyVal, states);
         return accepted;
     }
@@ -275,6 +381,9 @@ namespace lotus {
     }
 
     std::u32string KeyProcessor::getPreeditString() const {
+        if (token_ != DeveloperToken::Text) {
+            return rawKeys_;
+        }
         if (shouldFallbackToEnglish(true)) {
             return getProcessedString(toMask(Mode::EnglishMode) | toMask(Mode::FullText));
         }
@@ -491,6 +600,8 @@ namespace lotus {
     }
 
     void KeyProcessor::commitPreeditAndReset(std::u32string text) {
+        rawKeys_.clear();
+        token_  = DeveloperToken::Text;
         commit_ = std::move(text);
         preedit_.clear();
         engine_.reset();
@@ -588,6 +699,9 @@ namespace lotus {
 
     bool KeyProcessor::canProcessKey(uint32_t keyVal) const {
         const auto keyRune = static_cast<char32_t>(keyVal);
+        if (token_ != DeveloperToken::Text && continuesToken(token_, keyRune)) {
+            return true;
+        }
         if (keyVal == kFcitxSpace || keyVal == kFcitxBackSpace || utils::isWordBreakSymbol(keyRune)) {
             return true;
         }
@@ -648,6 +762,8 @@ namespace lotus {
     }
 
     void KeyProcessor::rebuildFromText(std::u32string_view text) {
+        rawKeys_.clear();
+        token_ = DeveloperToken::Text;
         engine_.rebuildFromText(text);
         // Go stores the raw rendering here (EngineRebuildFromText does not encode it), unlike
         // updatePreedit which stores the charset encoded text.
