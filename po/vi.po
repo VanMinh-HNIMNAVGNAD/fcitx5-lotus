@@ -1393,3 +1393,27 @@ msgstr "Cơ chế thay chữ gần nhất"
 
 msgid "Used for the last replacement"
 msgstr "Đã dùng ở lần thay chữ gần nhất"
+
+msgid "Application ID for preview (optional)"
+msgstr "Mã ứng dụng để thử (không bắt buộc)"
+
+msgid "Developer Mode"
+msgstr "Chế độ lập trình"
+
+msgid "Preserve code and addresses"
+msgstr "Giữ nguyên mã nguồn và địa chỉ"
+
+msgid "Keep URLs, email addresses, paths and identifiers intact while typing Vietnamese comments."
+msgstr "Giữ nguyên URL, địa chỉ email, đường dẫn và định danh khi gõ chú thích tiếng Việt."
+
+msgid "Application IDs"
+msgstr "Mã ứng dụng"
+
+msgid "Separate IDs with commas. Leave blank for all applications."
+msgstr "Ngăn cách các mã bằng dấu phẩy. Để trống để áp dụng cho mọi ứng dụng."
+
+msgid "Words to keep unchanged"
+msgstr "Từ cần giữ nguyên"
+
+msgid "Separate words with commas. Letter case is preserved."
+msgstr "Ngăn cách các từ bằng dấu phẩy. Giữ nguyên chữ hoa và chữ thường."

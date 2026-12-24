@@ -224,6 +224,9 @@ namespace {
             makeItem(QStringLiteral("DoubleHyphenToEmDash"), QStringLiteral("Boolean"), QStringLiteral("Double Hyphen Dash"), false, {}),
             makeItem(QStringLiteral("ModeMenuKey"), QStringLiteral("List|Key"), QStringLiteral("Mode Menu Hotkey"), QStringLiteral("grave"), {}),
             makeItem(QStringLiteral("CycleModeKey"), QStringLiteral("List|Key"), QStringLiteral("Cycle Mode Hotkey"), QString(), {}),
+            makeItem(QStringLiteral("DeveloperMode"), QStringLiteral("Boolean"), QStringLiteral("Developer Mode"), false, {}),
+            makeItem(QStringLiteral("DeveloperApps"), QStringLiteral("String"), QStringLiteral("Application IDs"), QString(), {}),
+            makeItem(QStringLiteral("DeveloperExceptions"), QStringLiteral("String"), QStringLiteral("Words to keep unchanged"), QString(), {}),
             makeItem(QStringLiteral("EnableMacro"), QStringLiteral("Boolean"), QStringLiteral("Enable Macros"), true, {}),
             makeItem(QStringLiteral("CapitalizeMacro"), QStringLiteral("Boolean"), QStringLiteral("Match Case"), true, {}),
             makeItem(QStringLiteral("EnableMacroInOffMode"), QStringLiteral("Boolean"), QStringLiteral("Off-Mode Macros"), false, {}),
@@ -1095,6 +1098,16 @@ int main(int argc, char* argv[]) {
                   output.value(QStringLiteral("committed")) == QStringLiteral("tiếng việt ") && output.value(QStringLiteral("preedit")).toString().isEmpty());
         }
         check("preview leaves settings untouched", backend.values() == beforePreview);
+        backend.setValue(QStringLiteral("DeveloperMode"), true);
+        backend.setValue(QStringLiteral("DeveloperApps"), QStringLiteral("code, test-editor"));
+        backend.setValue(QStringLiteral("DeveloperExceptions"), QStringLiteral("tieengs"));
+        backend.setValue(QStringLiteral("AutoNonVnRestore"), false);
+        const auto sample = [&backend](const QString& appId) {
+            return backend.previewTypingForApp(QStringLiteral("tieengs "), QStringLiteral("Telex"), appId).value(QStringLiteral("committed")).toString();
+        };
+        check("developer preview scope", sample(QStringLiteral("code")) == QLatin1String("tieengs ") && sample(QStringLiteral("code-insiders")) == QStringLiteral("tiếng "));
+        check("reset developer options", backend.resetSection(QStringLiteral("developer")) && sample(QStringLiteral("code")) == QStringLiteral("tiếng "));
+        backend.cancelAll();
         backend.setValue(QStringLiteral("EnableDictionary"), true);
         backend.addWord(QStringLiteral("đcu"));
         check("preview uses staged dictionary", backend.previewTyping(QStringLiteral("ddcu"), QStringLiteral("Telex")).value(QStringLiteral("preedit")) == QStringLiteral("đcu"));

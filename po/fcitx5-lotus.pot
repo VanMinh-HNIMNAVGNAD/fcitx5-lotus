@@ -1364,3 +1364,27 @@ msgstr ""
 
 msgid "Used for the last replacement"
 msgstr ""
+
+msgid "Application ID for preview (optional)"
+msgstr ""
+
+msgid "Developer Mode"
+msgstr ""
+
+msgid "Preserve code and addresses"
+msgstr ""
+
+msgid "Keep URLs, email addresses, paths and identifiers intact while typing Vietnamese comments."
+msgstr ""
+
+msgid "Application IDs"
+msgstr ""
+
+msgid "Separate IDs with commas. Leave blank for all applications."
+msgstr ""
+
+msgid "Words to keep unchanged"
+msgstr ""
+
+msgid "Separate words with commas. Letter case is preserved."
+msgstr ""

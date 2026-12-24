@@ -202,6 +202,9 @@ namespace fcitx {
         OptionWithAnnotation<BracketTransformMode, BracketTransformModeI18NAnnotation> bracketTransform{this, "BracketTransform", _("Type [ -> ơ, ] -> ư, { -> Ơ, } -> Ư"),
                                                                                                         BracketTransformMode::Disabled};
 
+        Option<bool>        developerMode{this, "DeveloperMode", _("Developer Mode"), false};
+        Option<std::string> developerApps{this, "DeveloperApps", _("Application IDs"), ""};
+        Option<std::string> developerExceptions{this, "DeveloperExceptions", _("Words to keep unchanged"), ""};
         Option<bool> spellCheck{this, "SpellCheck", _("Enable Spell Check Using Dictionary"), true}; Option<bool> enableMacro{this, "EnableMacro", _("Enable Macro"), true};
         Option<bool>                                                                           capitalizeMacro{this, "CapitalizeMacro", _("Capitalize Macro"), true};
         OptionWithAnnotation<MacroSkipTriggerModifier, MacroSkipTriggerModifierI18NAnnotation> macroSkipTriggerModifier{
