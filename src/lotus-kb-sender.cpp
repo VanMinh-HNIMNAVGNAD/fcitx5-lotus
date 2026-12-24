@@ -10,6 +10,7 @@
 
 #include <cerrno>
 #include <cstring>
+#include <poll.h>
 #include <sys/socket.h>
 #include <sys/un.h>
 #include <utility>
@@ -23,6 +24,15 @@ KbSender::~KbSender() {
 bool KbSender::connected() const {
     std::scoped_lock lock(mutex_);
     return fd_.isValid();
+}
+
+bool KbSender::writable() const {
+    std::scoped_lock lock(mutex_);
+    if (!fd_.isValid()) {
+        return false;
+    }
+    pollfd socket{.fd = fd_.get(), .events = POLLOUT, .revents = 0};
+    return poll(&socket, 1, 0) == 1 && socket.revents == POLLOUT;
 }
 
 bool KbSender::ensureConnected() {

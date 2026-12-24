@@ -47,6 +47,9 @@ class LOTUS_EXPORT KbSender {
      */
     [[nodiscard]] bool connected() const;
 
+    /// @brief Whether the existing socket is writable, without reconnecting or sending a key.
+    [[nodiscard]] bool writable() const;
+
     /**
      * @brief Opens the socket when it is not open yet.
      * @return True when a usable descriptor is held.
