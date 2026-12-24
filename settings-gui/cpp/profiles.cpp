@@ -87,11 +87,11 @@ namespace {
     }
 } // namespace
 
-QStringList SettingsBackend::profileNames() const {
+QStringList SettingsBackend::profileNames() const { // NOLINT(readability-convert-member-functions-to-static) Q_PROPERTY getter must stay on the instance
     return readCatalog().value_or(QJsonObject{}).keys();
 }
 
-bool SettingsBackend::profileRecoveryPending() const {
+bool SettingsBackend::profileRecoveryPending() const { // NOLINT(readability-convert-member-functions-to-static) Q_PROPERTY getter must stay on the instance
     return QFileInfo::exists(recoveryPath());
 }
 

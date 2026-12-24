@@ -234,7 +234,7 @@ void LotusDBusClient::watchController(QDBusServiceWatcher& watcher) {
 
 QVariant LotusDBusClient::controllerRunning() {
     const auto bus = QDBusConnection::sessionBus();
-    if (!bus.isConnected() || !bus.interface()) {
+    if (!bus.isConnected() || bus.interface() == nullptr) {
         return {};
     }
     const auto reply = bus.interface()->isServiceRegistered(kService);

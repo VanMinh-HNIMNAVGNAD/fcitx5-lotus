@@ -27,7 +27,7 @@ namespace {
             return;
         }
         const auto actual = readBackup(path);
-        for (auto part : {"dictionary", "rules", "macros", "keymaps"}) {
+        for (const auto* part : {"dictionary", "rules", "macros", "keymaps"}) {
             const auto key = QLatin1String(part);
             check(part, expected.value(key).isArray() && expected.value(key) == actual.value(key));
         }

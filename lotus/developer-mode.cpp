@@ -15,14 +15,14 @@ namespace lotus {
         std::string_view nextItem(std::string_view& list) {
             const auto comma = list.find(',');
             const auto item  = list.substr(0, comma);
-            list.remove_prefix(comma == list.npos ? list.size() : comma + 1);
+            list.remove_prefix(comma == std::string_view::npos ? list.size() : comma + 1);
             const auto first = item.find_first_not_of(" \t\r\n");
-            return first == item.npos ? std::string_view{} : item.substr(first, item.find_last_not_of(" \t\r\n") + 1 - first);
+            return first == std::string_view::npos ? std::string_view{} : item.substr(first, item.find_last_not_of(" \t\r\n") + 1 - first);
         }
     } // namespace
 
     bool developerAppMatches(std::string_view apps, std::string_view app) {
-        if (apps.find_first_not_of(" \t\r\n") == apps.npos) {
+        if (apps.find_first_not_of(" \t\r\n") == std::string_view::npos) {
             return true;
         }
         while (!apps.empty()) {
@@ -49,11 +49,11 @@ namespace lotus {
     }
 
     DeveloperToken developerToken(std::u32string_view keys) {
-        if (keys.find_first_of(U"/\\") != keys.npos || keys.starts_with(U"www.") || keys.starts_with(U"http:") || keys.starts_with(U"https:") || keys.starts_with(U"ftp:") ||
-            (keys.size() > 1 && keys.find(U'@', 1) != keys.npos)) {
+        if (keys.find_first_of(U"/\\") != std::u32string_view::npos || keys.starts_with(U"www.") || keys.starts_with(U"http:") || keys.starts_with(U"https:") ||
+            keys.starts_with(U"ftp:") || (keys.size() > 1 && keys.find(U'@', 1) != std::u32string_view::npos)) {
             return DeveloperToken::Address;
         }
-        if (keys.find(U'_') != keys.npos) {
+        if (keys.find(U'_') != std::u32string_view::npos) {
             return DeveloperToken::Identifier;
         }
         for (std::size_t i = 1; i < keys.size(); ++i) {

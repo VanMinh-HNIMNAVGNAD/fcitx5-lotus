@@ -119,7 +119,7 @@ namespace {
                 }
             } else {
                 if (id == QLatin1String("macros")) {
-                    for (auto name : {"App", "Group"}) {
+                    for (const auto* name : {"App", "Group"}) {
                         const auto field = fields.value(QLatin1String(name));
                         if (!field.isUndefined() && (!field.isString() || field.toString().trimmed() != field.toString())) {
                             return false;

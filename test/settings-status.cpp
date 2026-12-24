@@ -37,7 +37,7 @@ namespace {
         bool        cleared = false;
 
       public Q_SLOTS:
-        QString GetDiagnostics() const {
+        [[nodiscard]] QString GetDiagnostics() const {
             const auto base = QByteArrayLiteral(R"({"version":1,"replacements":0,"completed":0,"sentOnly":0,"timeouts":0,"missingAck":0,"uncertain":0,"rejected":0,)"
                                                 R"("cancelled":0,"switches":0,"droppedKeys":0,"overflows":0,"queuePeak":0,"untrusted":"SECRET_MARKER",)"
                                                 R"("routes":[{"backend":"uinput","acks":0,"sentOnly":0,"timeouts":0,"rejected":0,"uncertain":0,"cancelled":0,)"
@@ -53,7 +53,7 @@ namespace {
             cleared = true;
             return true;
         }
-        QVariantMap GetStatus() const {
+        [[nodiscard]] QVariantMap GetStatus() const {
             return fields;
         }
     };

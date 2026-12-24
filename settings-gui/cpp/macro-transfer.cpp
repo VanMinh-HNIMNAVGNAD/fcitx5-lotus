@@ -24,7 +24,10 @@ namespace {
 
     QString localPath(const QString& input) {
         const QUrl url(input);
-        return url.isLocalFile() ? url.toLocalFile() : (url.scheme().isEmpty() ? input : QString());
+        if (url.isLocalFile()) {
+            return url.toLocalFile();
+        }
+        return url.scheme().isEmpty() ? input : QString();
     }
 
     MacroCsv readJson(const QByteArray& bytes) {
@@ -153,10 +156,10 @@ QVariantMap SettingsBackend::previewMacroImport(const QString& fileUrl, const QS
         if (action == QLatin1String("keep")) {
             int&       serial = nextSuffix[id];
             const auto base   = key;
-            do {
+            while (positions.contains(id)) {
                 key = base + QString::number(++serial + 1);
                 id  = identity(app, key);
-            } while (positions.contains(id));
+            }
         }
         const QVariantMap row{
             {QStringLiteral("key"), key}, {QStringLiteral("value"), value}, {QStringLiteral("group"), group}, {QStringLiteral("app"), app}, {QStringLiteral("invalid"), false},

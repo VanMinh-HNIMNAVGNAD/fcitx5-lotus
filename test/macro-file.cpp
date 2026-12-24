@@ -11,8 +11,8 @@
 int run_macro_file() {
     using namespace lotus::settings;
     const std::array rows{
-        MacroRecord{";mail", " Một, \"hai\"\r\nba\nbốn ", "Nhóm, A", "code"},
-        MacroRecord{"123", "😀", "", ""},
+        MacroRecord{.key = ";mail", .value = " Một, \"hai\"\r\nba\nbốn ", .group = "Nhóm, A", .app = "code"},
+        MacroRecord{.key = "123", .value = "😀", .group = "", .app = ""},
     };
     const auto parsed = readMacroCsv(writeMacroCsv(rows));
     if (check("CSV rows", parsed.errorLine == 0 && parsed.rows.size() == rows.size())) {
@@ -25,10 +25,10 @@ int run_macro_file() {
     }
     const auto pair = readMacroCsv("\xef\xbb\xbfKey,Value\na,\"x,y\"");
     check("legacy pair with BOM", pair.errorLine == 0 && pair.rows.size() == 1 && pair.rows.at(0).value == "x,y");
-    for (auto bad : {"", "value,key", "a,b,c,d,e"}) {
+    for (const auto* bad : {"", "value,key", "a,b,c,d,e"}) {
         check("bad header", readMacroCsv(bad).errorLine == 1);
     }
-    for (auto bad : {"\"x", "a,\"b\"c", "a,mal\"formed", "a", "a,b,c", "a,b,c,d,e"}) {
+    for (const auto* bad : {"\"x", "a,\"b\"c", "a,mal\"formed", "a", "a,b,c", "a,b,c,d,e"}) {
         const auto error = readMacroCsv(std::string("key,value\r\na,\"b\nc\"\r\n") + bad);
         check("no partial import", error.rows.empty() && error.errorLine == 4);
     }

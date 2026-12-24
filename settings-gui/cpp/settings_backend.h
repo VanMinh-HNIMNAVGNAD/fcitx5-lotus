@@ -64,22 +64,22 @@ class SettingsBackend : public QObject {
     /** @brief Clear delivery statistics and invalidate stale previews. */
     Q_INVOKABLE bool clearDiagnostics();
     /** @brief Atomically write only the exact inspected diagnostics to a local path. */
-    Q_INVOKABLE bool             exportDiagnostics(const QString& fileUrl, const QString& text) const;
+    Q_INVOKABLE [[nodiscard]] bool exportDiagnostics(const QString& fileUrl, const QString& text) const;
 
-    [[nodiscard]] bool           fcitxOffline() const;
-    [[nodiscard]] bool           hasUnsavedChanges() const;
-    [[nodiscard]] bool           hasValidationErrors() const;
-    [[nodiscard]] QString        validationMessage() const;
-    [[nodiscard]] static QString appVersion();
-    [[nodiscard]] QVariantMap    values() const;
-    [[nodiscard]] QVariantList   modeList() const;
-    [[nodiscard]] QVariantList   appRules() const;
-    [[nodiscard]] QVariantList   macros() const;
-    [[nodiscard]] QVariantList   dictionaryWords() const;
-    [[nodiscard]] int            totalWordCount() const;
-    [[nodiscard]] QVariantList   keymapBindings() const;
-    [[nodiscard]] QVariantList   keymapPresets() const;
-    [[nodiscard]] QVariantList   bambooActions() const;
+    [[nodiscard]] bool             fcitxOffline() const;
+    [[nodiscard]] bool             hasUnsavedChanges() const;
+    [[nodiscard]] bool             hasValidationErrors() const;
+    [[nodiscard]] QString          validationMessage() const;
+    [[nodiscard]] static QString   appVersion();
+    [[nodiscard]] QVariantMap      values() const;
+    [[nodiscard]] QVariantList     modeList() const;
+    [[nodiscard]] QVariantList     appRules() const;
+    [[nodiscard]] QVariantList     macros() const;
+    [[nodiscard]] QVariantList     dictionaryWords() const;
+    [[nodiscard]] int              totalWordCount() const;
+    [[nodiscard]] QVariantList     keymapBindings() const;
+    [[nodiscard]] QVariantList     keymapPresets() const;
+    [[nodiscard]] QVariantList     bambooActions() const;
 
     /** @brief Run an isolated preview using the selected application scope. */
     Q_INVOKABLE QVariantMap                previewTypingForApp(const QString& input, const QString& method, const QString& app);
@@ -150,7 +150,7 @@ class SettingsBackend : public QObject {
     /** @brief Invalidate a pending preview without applying changes. */
     Q_INVOKABLE void                             cancelProfile();
 
-    Q_INVOKABLE QStringList                      backupDrafts(const QVariantMap& components) const;
+    Q_INVOKABLE [[nodiscard]] QStringList        backupDrafts(const QVariantMap& components) const;
     Q_INVOKABLE bool                             exportBackup(const QString& fileUrl, const QVariantMap& components);
     Q_INVOKABLE [[nodiscard]] QVariantMap        inspectBackup(const QString& fileUrl) const;
     Q_INVOKABLE bool                             importBackup(const QString& fileUrl, const QVariantMap& components);
@@ -200,8 +200,8 @@ class SettingsBackend : public QObject {
     bool                                     restoreBackup(const QJsonObject& obj, const QVariantMap& components, bool report = true);
     bool                                     captureProfile(const QVariantMap& parts, QJsonObject& snapshot);
     bool                                     saveProfile(const QString& name, const QString& source, bool rename, const QJsonObject& snapshot);
-    QStringList                              profileDifferences(const QJsonObject& before, const QJsonObject& after) const;
-    bool                                     validBackupConfig(const QVariantMap& config) const;
+    [[nodiscard]] QStringList                profileDifferences(const QJsonObject& before, const QJsonObject& after) const;
+    [[nodiscard]] bool                       validBackupConfig(const QVariantMap& config) const;
     void                                     loadDictionary();
     void                                     loadKeymaps(const QVariantList& items);
 

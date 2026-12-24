@@ -8,6 +8,7 @@
 
 #include "dictionary.h"
 
+#include <cstdint>
 #include <memory>
 #include <string_view>
 
@@ -19,7 +20,7 @@ namespace lotus {
     [[nodiscard]] std::shared_ptr<const Dictionary> developerExceptions(std::string_view words);
 
     /** @brief Strong signals take effect immediately. Weak ones apply only to whole words. */
-    enum class DeveloperToken {
+    enum class DeveloperToken : std::uint8_t {
         Text,
         Identifier,
         Address

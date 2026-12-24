@@ -18,7 +18,7 @@ namespace {
 int run_restore_word() {
     for (const bool developer : {false, true}) {
         for (const auto method : {lotus::InputMethodId::Telex, lotus::InputMethodId::Vni}) {
-            const auto          keys = method == lotus::InputMethodId::Telex ? U"tieengs" : U"tie61ng";
+            const auto* const   keys = method == lotus::InputMethodId::Telex ? U"tieengs" : U"tie61ng";
             lotus::KeyProcessor processor(lotus::cachedInputMethod(method), true);
             lotus::Options      options;
             options.developerMode    = developer;
