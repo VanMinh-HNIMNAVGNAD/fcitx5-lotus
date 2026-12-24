@@ -230,6 +230,7 @@ namespace {
             makeItem(QStringLiteral("DeveloperMode"), QStringLiteral("Boolean"), QStringLiteral("Developer Mode"), false, {}),
             makeItem(QStringLiteral("DeveloperApps"), QStringLiteral("String"), QStringLiteral("Application IDs"), QString(), {}),
             makeItem(QStringLiteral("DeveloperExceptions"), QStringLiteral("String"), QStringLiteral("Words to keep unchanged"), QString(), {}),
+            makeItem(QStringLiteral("EnableScopedMacros"), QStringLiteral("Boolean"), QStringLiteral("Application macros"), false, {}),
             makeItem(QStringLiteral("EnableMacro"), QStringLiteral("Boolean"), QStringLiteral("Enable Macros"), true, {}),
             makeItem(QStringLiteral("CapitalizeMacro"), QStringLiteral("Boolean"), QStringLiteral("Match Case"), true, {}),
             makeItem(QStringLiteral("EnableMacroInOffMode"), QStringLiteral("Boolean"), QStringLiteral("Off-Mode Macros"), false, {}),
@@ -578,6 +579,27 @@ namespace {
         check("isValidMacroKey rejects underscore", !SettingsBackend::isValidMacroKey(QStringLiteral("a_b")));
         check("isValidMacroKey rejects punctuation", !SettingsBackend::isValidMacroKey(QStringLiteral("a!")));
 
+        backend.upsertMacro({}, QStringLiteral("123"), QStringLiteral("Global"));
+        for (const auto& id : {QStringLiteral("code"), QStringLiteral("browser")}) {
+            backend.upsertScopedMacro({}, {}, QStringLiteral("123"), id + QStringLiteral(", Việt\nNam"), QStringLiteral("Work"), id);
+        }
+        const auto expand = [&backend](const QString& app) {
+            return backend.previewTypingForApp(QStringLiteral("123 "), QStringLiteral("Telex"), app).value(QStringLiteral("committed")).toString();
+        };
+        check("scope off by default", expand(QStringLiteral("code")) == QLatin1String("Global "));
+        backend.setValue(QStringLiteral("EnableScopedMacros"), true);
+        check("scoped draft preview", expand(QStringLiteral("code")) == QStringLiteral("code, Việt\nNam ") &&
+                  expand(QStringLiteral("browser")) == QStringLiteral("browser, Việt\nNam ") && expand(QStringLiteral("term")) == QLatin1String("Global "));
+        check("save scoped macros", backend.applyAll());
+        const auto expected = backend.macros();
+        backend.retryConnection();
+        check("scope and group survive reload", expected == backend.macros() && expected.size() == 3);
+        backend.removeScopedMacro(QStringLiteral("123"), QStringLiteral("code"));
+        check("remove one override", expand(QStringLiteral("code")) == QLatin1String("Global ") && expand(QStringLiteral("browser")) == QStringLiteral("browser, Việt\nNam "));
+        backend.removeScopedMacro(QStringLiteral("123"), QStringLiteral("browser"));
+        backend.removeMacro(QStringLiteral("123"));
+        backend.setValue(QStringLiteral("EnableScopedMacros"), false);
+        check("restore empty macros", backend.applyAll());
         backend.upsertMacro(QString(), QStringLiteral("zz"), QStringLiteral("last"));
         backend.upsertMacro(QString(), QStringLiteral("aa"), QStringLiteral("first"));
         backend.upsertMacro(QString(), QStringLiteral("Bb"), QStringLiteral("middle"));
@@ -1025,7 +1047,7 @@ Window {
             }
         }
         check("QML Main.qml compiles from qrc", component.isReady());
-        for (const auto* page : {"OverviewPage", "TypingPage", "ShortcutsPage", "BackupPage", "AboutPage"}) {
+        for (const auto* page : {"OverviewPage", "TypingPage", "ShortcutsPage", "MacrosPage", "BackupPage", "AboutPage"}) {
             QQmlComponent child(&engine, QUrl(QStringLiteral("qrc:/lotus/qml/pages/%1.qml").arg(QLatin1String(page))));
             if (!child.isReady()) {
                 qWarning() << child.errorString();

@@ -170,8 +170,11 @@ namespace fcitx {
 
     FCITX_CONFIGURATION(lotusKeymap, Option<std::string> key{this, "Key", _("Key"), ""}; Option<std::string> value{this, "Value", _("Value"), ""};);
 
+    FCITX_CONFIGURATION(lotusMacroEntry, Option<std::string> key{this, "Key", _("Key"), ""}; Option<std::string> value{this, "Value", _("Value"), ""};
+                        Option<std::string> group{this, "Group", _("Group"), ""}; Option<std::string> app{this, "App", _("Application ID"), ""};);
+
     FCITX_CONFIGURATION(lotusMacroTable,
-                        OptionWithAnnotation<std::vector<lotusKeymap>, ListDisplayOptionAnnotation> macros{
+                        OptionWithAnnotation<std::vector<lotusMacroEntry>, ListDisplayOptionAnnotation> macros{
                             this, "Macro", _("Macro"), {}, {}, {}, ListDisplayOptionAnnotation("Key")};);
 
     FCITX_CONFIGURATION(lotusCustomKeymap,
@@ -202,6 +205,7 @@ namespace fcitx {
         OptionWithAnnotation<BracketTransformMode, BracketTransformModeI18NAnnotation> bracketTransform{this, "BracketTransform", _("Type [ -> ơ, ] -> ư, { -> Ơ, } -> Ư"),
                                                                                                         BracketTransformMode::Disabled};
 
+        Option<bool>  enableScopedMacros{this, "EnableScopedMacros", _("Application macros"), false};
         Option<bool>  enableRestoreWord{this, "EnableRestoreWord", _("Restore the current word"), false};
         KeyListOption restoreWordKey{this, "RestoreWordKey", _("Restore word shortcut"), {}, KeyListConstrain({KeyConstrainFlag::AllowModifierLess})};
         Option<bool>        developerMode{this, "DeveloperMode", _("Developer Mode"), false};

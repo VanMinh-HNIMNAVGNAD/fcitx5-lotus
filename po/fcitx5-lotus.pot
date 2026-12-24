@@ -1406,3 +1406,27 @@ msgstr ""
 
 msgid "The restore shortcut is already used by another action."
 msgstr ""
+
+msgid "Group"
+msgstr ""
+
+msgid "Application ID"
+msgstr ""
+
+msgid "All applications"
+msgstr ""
+
+msgid "Optional group"
+msgstr ""
+
+msgid "Application macros"
+msgstr ""
+
+msgid "An application macro takes priority over a global macro with the same key."
+msgstr ""
+
+msgid "This key already exists in this scope."
+msgstr ""
+
+msgid "This addon cannot save application macros."
+msgstr ""

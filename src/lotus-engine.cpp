@@ -153,7 +153,7 @@ namespace fcitx {
         auto        table  = std::make_shared<lotus::MacroTable>();
         const auto& macros = *macroTable.macros;
         for (const auto& keymap : macros) {
-            table->set(*keymap.key, *keymap.value);
+            table->setForApp(*keymap.app, *keymap.key, *keymap.value);
         }
         return table;
     }
@@ -678,6 +678,10 @@ namespace fcitx {
 
         if (handleModeMenuHotkey(ic, keyEvent)) {
             return;
+        }
+        if (state->lotusEngine_) {
+            const bool scoped = *config_.enableScopedMacros && activeContext_.get() == ic && ic->hasFocus();
+            state->lotusEngine_->setMacroApplication(scoped ? std::string_view(activeProgram_) : std::string_view{});
         }
         state->keyEvent(keyEvent);
     }

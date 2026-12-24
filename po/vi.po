@@ -1435,3 +1435,27 @@ msgstr "Chọn phím khôi phục khác Escape."
 
 msgid "The restore shortcut is already used by another action."
 msgstr "Phím khôi phục trùng với phím của thao tác khác."
+
+msgid "Group"
+msgstr "Nhóm"
+
+msgid "Application ID"
+msgstr "Mã ứng dụng"
+
+msgid "All applications"
+msgstr "Mọi ứng dụng"
+
+msgid "Optional group"
+msgstr "Nhóm (tùy chọn)"
+
+msgid "Application macros"
+msgstr "Macro theo ứng dụng"
+
+msgid "An application macro takes priority over a global macro with the same key."
+msgstr "Ưu tiên macro riêng của ứng dụng khi trùng khóa với macro chung."
+
+msgid "This key already exists in this scope."
+msgstr "Khóa này đã có trong phạm vi đã chọn."
+
+msgid "This addon cannot save application macros."
+msgstr "Phiên bản Lotus này chưa hỗ trợ lưu macro theo ứng dụng."
