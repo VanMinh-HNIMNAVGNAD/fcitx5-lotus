@@ -600,6 +600,7 @@ namespace lotus {
     }
 
     void KeyProcessor::commitPreeditAndReset(std::u32string text) {
+        rebuiltPreedit_ = false;
         rawKeys_.clear();
         token_  = DeveloperToken::Text;
         commit_ = std::move(text);
@@ -753,6 +754,20 @@ namespace lotus {
         return encodeText(std::exchange(commit_, std::u32string{}));
     }
 
+    bool KeyProcessor::restoreCurrentWord() {
+        if (preedit_.empty() || rebuiltPreedit_ || token_ != DeveloperToken::Text || !commit_.empty()) {
+            return false;
+        }
+        const auto raw = getProcessedString(toMask(Mode::EnglishMode) | toMask(Mode::FullText));
+        if (raw.empty() || encodeText(raw) == preedit_) {
+            return false;
+        }
+        engine_.restoreLastWord(false);
+        const auto before = preedit_;
+        updatePreedit(getPreeditString());
+        return before != preedit_;
+    }
+
     void KeyProcessor::commitPreedit() {
         commitPreeditAndReset(getPreeditString());
     }
@@ -764,6 +779,7 @@ namespace lotus {
     void KeyProcessor::rebuildFromText(std::u32string_view text) {
         rawKeys_.clear();
         token_ = DeveloperToken::Text;
+        rebuiltPreedit_ = !text.empty();
         engine_.rebuildFromText(text);
         // Go stores the raw rendering here (EngineRebuildFromText does not encode it), unlike
         // updatePreedit which stores the charset encoded text.

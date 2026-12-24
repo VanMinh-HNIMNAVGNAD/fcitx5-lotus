@@ -1110,6 +1110,16 @@ void SettingsBackend::recomputeDerivedState() {
         }
     }
 
+    if (values_.value(QStringLiteral("EnableRestoreWord")).toBool()) {
+        const auto restore = prettyHotkeyParts(values_.value(QStringLiteral("RestoreWordKey")).toString());
+        if (restore.isEmpty() || restore.contains(QStringLiteral("Esc"), Qt::CaseInsensitive)) {
+            errors.append(translate("Choose a restore shortcut other than Escape."));
+        } else if (restore == prettyHotkeyParts(values_.value(QStringLiteral("ModeMenuKey")).toString()) ||
+                   restore == prettyHotkeyParts(values_.value(QStringLiteral("CycleModeKey")).toString())) {
+            errors.append(translate("The restore shortcut is already used by another action."));
+        }
+    }
+
     const bool hasInvalidMacro = std::ranges::any_of(macros_, [](const QVariant& itemVar) { return itemVar.toMap().value(QStringLiteral("invalid")).toBool(); });
     if (hasInvalidMacro && macros_ != initialMacros_) {
         errors.append(translate("Macro keys cannot contain spaces or special characters."));
@@ -1460,7 +1470,7 @@ QStringList SettingsBackend::sectionConfigKeys(const QString& sectionId) const {
         };
     }
     if (sectionId == QLatin1String("main_shortcuts")) {
-        return {QStringLiteral("ModeMenuKey"), QStringLiteral("CycleModeKey")};
+        return {QStringLiteral("ModeMenuKey"), QStringLiteral("CycleModeKey"), QStringLiteral("EnableRestoreWord"), QStringLiteral("RestoreWordKey")};
     }
     if (sectionId == QLatin1String("mode_menu")) {
         QStringList keys = {QStringLiteral("ModeOrder")};
@@ -1738,6 +1748,11 @@ QVariantList SettingsBackend::getSectionResetChanges(const QString& sectionId) c
         {QStringLiteral("AutoCapitalizeAfterPunctuation"), "Auto Capitalize"},
         {QStringLiteral("DoubleSpaceToPeriod"), "Double Space Period"},
         {QStringLiteral("DoubleHyphenToEmDash"), "Double Hyphen Dash"},
+        {QStringLiteral("DeveloperMode"), "Developer Mode"},
+        {QStringLiteral("DeveloperApps"), "Application IDs"},
+        {QStringLiteral("DeveloperExceptions"), "Words to keep unchanged"},
+        {QStringLiteral("EnableRestoreWord"), "Restore the current word"},
+        {QStringLiteral("RestoreWordKey"), "Restore word shortcut"},
         {QStringLiteral("ModeMenuKey"), "Mode Menu Hotkey"},
         {QStringLiteral("CycleModeKey"), "Cycle Mode Hotkey"},
         {QStringLiteral("DefaultCommitInterval"), "Commit Interval (ms)"},

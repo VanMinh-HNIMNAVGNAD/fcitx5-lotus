@@ -210,6 +210,11 @@ namespace lotus {
          */
         void commitPreedit();
 
+        /** @brief Restore raw keys for a live local composition without committing or deleting text.
+         *  @return True only if the displayed preedit changed.
+         */
+        bool restoreCurrentWord();
+
         /**
          * @brief Forgets the composition and the pending commit, like Go's ResetEngine.
          */
@@ -415,6 +420,7 @@ namespace lotus {
         std::shared_ptr<const Dictionary> dictionary_;
         std::u32string                    preedit_;
         std::u32string                    commit_;
+        bool                              rebuiltPreedit_          = false;
         bool                              lastKeyWithShift_        = false;
         bool                              shouldRestoreKeyStrokes_ = false;
     };
