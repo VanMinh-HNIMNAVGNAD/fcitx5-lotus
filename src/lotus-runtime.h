@@ -56,6 +56,11 @@ namespace fcitx {
         /// @brief Supplies the snapshot at call time on the owning thread.
         std::function<RuntimeStatus()> status;
 
+        /// @brief Session diagnostics, computed only on explicit request.
+        std::function<std::string()> readDiagnostics;
+        /// @brief Clear aggregate statistics on the main thread.
+        std::function<void()> clearDiagnostics;
+
       private:
         DbusConnectionPtr connection_;
     };

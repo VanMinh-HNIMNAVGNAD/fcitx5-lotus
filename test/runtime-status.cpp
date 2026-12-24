@@ -4,6 +4,7 @@
  * @brief Verify the public D-Bus contract with libdbus messages and no desktop session.
  */
 #include "lotus-runtime.h"
+#include "lotus-diagnostics.h"
 #include "test-utils.h"
 
 #include <map>
@@ -69,5 +70,16 @@ int main() {
     check("unknown object", dbus_message_is_error(call(service, "GetStatus", "/Other").get(), DBUS_ERROR_UNKNOWN_OBJECT));
     check("reject arguments", dbus_message_is_error(call(service, "GetStatus", LotusRuntime::kPath, true).get(), DBUS_ERROR_INVALID_ARGS));
     check("unknown call", dbus_message_is_error(call(service, "SetStatus").get(), DBUS_ERROR_UNKNOWN_METHOD));
-    return checkExitCode("Lotus runtime v1: status and errors passed");
+    fcitx::DeliveryDiagnostics stats;
+    stats.drop(3);
+    service.readDiagnostics  = [&stats] { return stats.json(); };
+    service.clearDiagnostics = [&stats] { stats.clear(); };
+    const auto report = call(service, "GetDiagnostics");
+    const char* json = nullptr;
+    check("preview as JSON", dbus_message_get_args(report.get(), nullptr, DBUS_TYPE_STRING, &json, DBUS_TYPE_INVALID) && stats.json() == json);
+    const auto cleared = call(service, "ClearDiagnostics");
+    dbus_bool_t ok = FALSE;
+    check("clear returns true", dbus_message_get_args(cleared.get(), nullptr, DBUS_TYPE_BOOLEAN, &ok, DBUS_TYPE_INVALID) && ok);
+    check("fresh snapshot", stats.json() == fcitx::DeliveryDiagnostics{}.json());
+    return checkExitCode("Lotus runtime v1: status, diagnostics and errors passed");
 }

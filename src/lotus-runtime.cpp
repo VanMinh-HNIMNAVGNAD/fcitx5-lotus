@@ -99,8 +99,28 @@ namespace fcitx {
             }
             return nullptr;
         }
+        if (dbus_message_is_method_call(request, kInterface, "GetDiagnostics") && readDiagnostics) {
+            const auto json = readDiagnostics();
+            const auto* text = json.c_str();
+            if (dbus_message_append_args(reply.get(), DBUS_TYPE_STRING, &text, DBUS_TYPE_INVALID)) {
+                return reply;
+            }
+            return nullptr;
+        }
+        if (dbus_message_is_method_call(request, kInterface, "ClearDiagnostics") && clearDiagnostics) {
+            clearDiagnostics();
+            const dbus_bool_t cleared = TRUE;
+            if (dbus_message_append_args(reply.get(), DBUS_TYPE_BOOLEAN, &cleared, DBUS_TYPE_INVALID)) {
+                return reply;
+            }
+            return nullptr;
+        }
         if (dbus_message_is_method_call(request, DBUS_INTERFACE_INTROSPECTABLE, "Introspect")) {
-            constexpr auto xml = R"(<node><interface name="org.fcitx.Fcitx5.Lotus1"><method name="GetStatus"><arg type="a{sv}" direction="out"/></method></interface></node>)";
+            constexpr auto xml = R"(<node><interface name="org.fcitx.Fcitx5.Lotus1">
+<method name="GetStatus"><arg type="a{sv}" direction="out"/></method>
+<method name="GetDiagnostics"><arg type="s" direction="out"/></method>
+<method name="ClearDiagnostics"><arg type="b" direction="out"/></method>
+</interface></node>)";
             if (dbus_message_append_args(reply.get(), DBUS_TYPE_STRING, &xml, DBUS_TYPE_INVALID)) {
                 return reply;
             }
