@@ -157,7 +157,7 @@ add_lotus_headless_test(
     TARGET focus_out_no_uinput_clears
     SOURCES focus-out-no-uinput-clears.cpp
     LABELS "integration;focus;uinput"
-    USE_KB_SOCKET
+    USES_KB_SOCKET
 )
 add_lotus_headless_test(TARGET focus_out_mid_replacement SOURCES focus-out-mid-replacement.cpp LABELS "integration;smooth" USES_KB_SOCKET)
 add_lotus_headless_test(TARGET uinput_auto_restore SOURCES uinput-auto-restore.cpp LABELS "integration;uinput" USES_KB_SOCKET)
@@ -216,6 +216,9 @@ add_lotus_headless_test(TARGET emoji_history_page_navigation SOURCES emoji-histo
 add_lotus_headless_test(TARGET emoji_search_history SOURCES emoji-search-history.cpp LABELS "unit;emoji")
 add_lotus_headless_test(TARGET emoji_history_unit SOURCES emoji-history-unit.cpp LABELS "unit;emoji")
 add_lotus_headless_test(TARGET kb_sender SOURCES kb-sender.cpp LABELS "unit;socket" USES_KB_SOCKET)
+add_lotus_headless_test(TARGET replacement_recovery SOURCES replacement-recovery.cpp LABELS "unit;smooth")
+add_lotus_headless_test(TARGET replacement_disconnect SOURCES replacement-disconnect.cpp LABELS "integration;smooth;focus" USES_KB_SOCKET)
+set_tests_properties(replacement_disconnect PROPERTIES TIMEOUT 60)
 add_lotus_headless_test(TARGET program_name SOURCES program-name.cpp LABELS "unit;apprule")
 add_lotus_headless_test(TARGET mouse_click_plan SOURCES mouse-click-plan.cpp LABELS "unit;preedit")
 add_lotus_headless_test(TARGET unicode_cluster SOURCES unicode-cluster-test.cpp LABELS "unit;unicode")

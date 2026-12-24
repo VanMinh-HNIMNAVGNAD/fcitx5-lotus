@@ -82,8 +82,10 @@ int main() {
     std::string committed;
     for (const auto& commit : context->commits())
         committed += commit;
-    if (committed != "àngq") {
-        reportFailure("finish the overdue replacement", "committed text 'àngq' ('àng' + replayed 'q')", "committed='" + committed + "'",
+    // Only the final g was deleted. The client still has the prefix an.
+    // Recover that suffix and preserve both the trigger and the queued key.
+    if ("an" + committed != "angfq") {
+        reportFailure("finish the overdue replacement", "the missing suffix and two raw keys", "committed='" + committed + "'",
                       "the replacement stayed stuck in the deleting state after the backspace echo was lost");
         return 1;
     }

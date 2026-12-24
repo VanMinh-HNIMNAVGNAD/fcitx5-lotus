@@ -12,6 +12,7 @@ option(BUILD_QML_SETTING "Build the Qt Quick settings GUI and its tests" ON)
 set(fcitx_lotus_core_sources
     ${CMAKE_CURRENT_SOURCE_DIR}/src/lotus-engine.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/lotus-kb-sender.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/lotus-recovery.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/apphook/lotus-apphook-server.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/apphook/lotus-apphook-protocol.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/lotus-dbus.cpp

@@ -429,6 +429,15 @@ namespace fcitx {
 
         auto*       state   = ic->propertyFor(&factory_);
         std::string appName = programNameFor(ic);
+        // Retain the interrupted owner only across a same-field bounce.
+        // A real handoff must cancel its burst before the next context starts.
+        auto* previous = activeContext_.get();
+        const bool sameTarget = previous == ic && activeProgram_ == appName;
+        if (previous != nullptr && !sameTarget) {
+            if (auto* old = stateFor(previous); old && (old->replacementDeadlineMs_ != 0 || previous == ic)) {
+                old->discardForAppChange();
+            }
+        }
         activeContext_      = ic->watch();
         activeProgram_      = appName;
         LOTUS_INFO("App name: " + appName);
@@ -453,24 +462,23 @@ namespace fcitx {
         updateCharsetAction(event.inputContext());
 
         state->isLibreoffice_ = (appName == "soffice");
-        state->finishOverdueReplacement();
 
         const bool uinputMode         = isUinputMode(targetMode);
         const bool uinputAvailable    = uinputMode && uinputServerAvailable();
         const bool recentKey          = state->hadRecentKey(kNoUinputClickKeyWindowMs);
-        const bool focusBounce        = uinputMode && recentKey && state->lastDeactivateTime_ > 0 && nowMs() - state->lastDeactivateTime_ < 100;
-        const bool resumeReplacement  = focusBounce && state->deletionInterruptedAt_ > 0 && g_isDeleting.load(std::memory_order_acquire);
-        state->deletionInterruptedAt_ = 0;
-
-        if (!resumeReplacement) {
-            // A pending AppHook burst belongs to this context, not to the
-            // global uinput echo flag (which another context may have reset).
-            if (!state->appHookPending_)
-                state->cancelPendingUinput();
-            g_isDeleting.store(state->appHookPending_, std::memory_order_release);
-        } else {
-            state->rearmReplacementDeadline();
+        const bool focusBounce        = sameTarget && uinputMode && recentKey && state->lastDeactivateTime_ > 0 && nowMs() - state->lastDeactivateTime_ < 100;
+        if (state->replacementDeadlineMs_ != 0) {
+            if (!sameTarget || (state->deletionInterruptedAt_ != 0 && !focusBounce) || ic->capabilityFlags().testAny(CapabilityFlag::Password)) {
+                state->discardForAppChange();
+            } else {
+                state->finishOverdueReplacement();
+                if (state->deletionInterruptedAt_ != 0) {
+                    state->rearmReplacementDeadline();
+                }
+            }
         }
+        state->deletionInterruptedAt_ = 0;
+        g_isDeleting.store(state->replacementDeadlineMs_ != 0, std::memory_order_release);
 
         if (focusBounce) {
             state->cancelDeferredFocusOut();
@@ -488,9 +496,6 @@ namespace fcitx {
             state->clearAllBuffers();
         } else if (surrvalid && !state->oldPreBuffer_.empty() && (nowMs() - state->lastDeactivateTime_) >= 100) {
             state->clearAllBuffers();
-        }
-        if (!resumeReplacement) {
-            g_isDeleting.store(state->appHookPending_, std::memory_order_release);
         }
         if (targetMode == LotusMode::Emoji) {
             state->updateEmojiPreedit();
@@ -653,7 +658,7 @@ namespace fcitx {
 
         if (ic->capabilityFlags().testAny(CapabilityFlag::Password)) {
             if (state != nullptr) {
-                state->reset();
+                state->discardForAppChange();
             }
             ic->inputPanel().reset();
             ic->updateUserInterface(UserInterfaceComponent::InputPanel);
@@ -774,14 +779,10 @@ namespace fcitx {
     void LotusEngine::deactivate(const InputMethodEntry& /*entry*/, InputContextEvent& event) {
         LOTUS_INFO("DEACTIVATE START");
         auto* ic = event.inputContext();
-        if (activeContext_.get() == ic) {
-            activeContext_ = {};
-            activeProgram_.clear();
-        }
         auto*      state      = ic->propertyFor(&factory_);
         const bool uinputMode = isUinputMode(currentMode());
 
-        if ((g_isDeleting.load(std::memory_order_acquire) || state->appHookPending_) && ((uinputMode && state->expectedBackspaces_ > 0) || state->appHookPid_ > 0)) {
+        if (state->replacementDeadlineMs_ != 0) {
             state->lastDeactivateTime_    = nowMs();
             state->deletionInterruptedAt_ = state->lastDeactivateTime_;
             LOTUS_INFO("Replacement interrupted by focus out: " << state->replacementProgress());
