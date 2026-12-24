@@ -136,6 +136,7 @@ add_lotus_unit_test(lotus_golden_smoke golden_smoke lotus-golden-smoke.cpp "unit
 add_lotus_unit_test(numeric_macro_case_preservation numeric_macro_case numeric-macro-case-preservation.cpp "unit;macro")
 
 add_lotus_unit_test(developer_mode developer_mode developer-mode.cpp "unit;lotus;bilingual")
+add_lotus_unit_test(restore_word restore_word restore-word.cpp "unit;lotus;bilingual")
 
 add_executable(bilingual bilingual.cpp)
 target_link_libraries(bilingual PRIVATE Lotus::Engine)

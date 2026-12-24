@@ -1391,3 +1391,18 @@ msgstr ""
 
 msgid "Fcitx5 is running, but Lotus settings are unavailable."
 msgstr ""
+
+msgid "Restore the current word"
+msgstr ""
+
+msgid "Restore word shortcut"
+msgstr ""
+
+msgid "Restore the original keys during preedit only. Committed text is left untouched."
+msgstr ""
+
+msgid "Choose a restore shortcut other than Escape."
+msgstr ""
+
+msgid "The restore shortcut is already used by another action."
+msgstr ""

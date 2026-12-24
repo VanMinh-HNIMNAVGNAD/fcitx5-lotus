@@ -202,6 +202,8 @@ namespace fcitx {
         OptionWithAnnotation<BracketTransformMode, BracketTransformModeI18NAnnotation> bracketTransform{this, "BracketTransform", _("Type [ -> ơ, ] -> ư, { -> Ơ, } -> Ư"),
                                                                                                         BracketTransformMode::Disabled};
 
+        Option<bool>  enableRestoreWord{this, "EnableRestoreWord", _("Restore the current word"), false};
+        KeyListOption restoreWordKey{this, "RestoreWordKey", _("Restore word shortcut"), {}, KeyListConstrain({KeyConstrainFlag::AllowModifierLess})};
         Option<bool>        developerMode{this, "DeveloperMode", _("Developer Mode"), false};
         Option<std::string> developerApps{this, "DeveloperApps", _("Application IDs"), ""};
         Option<std::string> developerExceptions{this, "DeveloperExceptions", _("Words to keep unchanged"), ""};

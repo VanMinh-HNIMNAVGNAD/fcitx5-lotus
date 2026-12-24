@@ -1420,3 +1420,18 @@ msgstr "Ngăn cách các từ bằng dấu phẩy. Giữ nguyên chữ hoa và c
 
 msgid "Fcitx5 is running, but Lotus settings are unavailable."
 msgstr "Fcitx5 đang chạy nhưng chưa truy cập được cài đặt Lotus."
+
+msgid "Restore the current word"
+msgstr "Khôi phục từ đang ghép"
+
+msgid "Restore word shortcut"
+msgstr "Phím khôi phục từ"
+
+msgid "Restore the original keys during preedit only. Committed text is left untouched."
+msgstr "Trả từ đang ghép về chuỗi phím ban đầu. Giữ nguyên văn bản đã chốt."
+
+msgid "Choose a restore shortcut other than Escape."
+msgstr "Chọn phím khôi phục khác Escape."
+
+msgid "The restore shortcut is already used by another action."
+msgstr "Phím khôi phục trùng với phím của thao tác khác."

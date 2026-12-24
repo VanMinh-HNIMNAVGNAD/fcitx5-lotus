@@ -225,6 +225,8 @@ namespace {
             makeItem(QStringLiteral("DoubleHyphenToEmDash"), QStringLiteral("Boolean"), QStringLiteral("Double Hyphen Dash"), false, {}),
             makeItem(QStringLiteral("ModeMenuKey"), QStringLiteral("List|Key"), QStringLiteral("Mode Menu Hotkey"), QStringLiteral("grave"), {}),
             makeItem(QStringLiteral("CycleModeKey"), QStringLiteral("List|Key"), QStringLiteral("Cycle Mode Hotkey"), QString(), {}),
+            makeItem(QStringLiteral("EnableRestoreWord"), QStringLiteral("Boolean"), QStringLiteral("Restore the current word"), false, {}),
+            makeItem(QStringLiteral("RestoreWordKey"), QStringLiteral("List|Key"), QStringLiteral("Restore word shortcut"), QString(), {}),
             makeItem(QStringLiteral("DeveloperMode"), QStringLiteral("Boolean"), QStringLiteral("Developer Mode"), false, {}),
             makeItem(QStringLiteral("DeveloperApps"), QStringLiteral("String"), QStringLiteral("Application IDs"), QString(), {}),
             makeItem(QStringLiteral("DeveloperExceptions"), QStringLiteral("String"), QStringLiteral("Words to keep unchanged"), QString(), {}),
@@ -533,6 +535,19 @@ namespace {
     void testDuplicateShortcutValidation(SettingsBackend& backend) {
         check("initially no validation errors", !backend.hasValidationErrors() && backend.validationMessage().isEmpty());
 
+        backend.setValue(QStringLiteral("EnableRestoreWord"), true);
+        check("require restore shortcut", backend.hasValidationErrors());
+        backend.setValue(QStringLiteral("RestoreWordKey"), QStringLiteral("Escape"));
+        check("escape reserved", backend.hasValidationErrors());
+        backend.setValue(QStringLiteral("RestoreWordKey"), QStringLiteral("grave"));
+        check("duplicate menu shortcut", backend.hasValidationErrors());
+        backend.setValue(QStringLiteral("RestoreWordKey"), QStringLiteral("Control+Alt+R"));
+        check("distinct restore shortcut", !backend.hasValidationErrors());
+        backend.setValue(QStringLiteral("CycleModeKey"), QStringLiteral("Alt+Control+R"));
+        check("duplicate cycle shortcut", backend.hasValidationErrors());
+        backend.setValue(QStringLiteral("EnableRestoreWord"), false);
+        check("disable restore without erasing shortcut", !backend.hasValidationErrors() && !backend.values().value(QStringLiteral("RestoreWordKey")).toString().isEmpty());
+        backend.cancelAll();
         backend.setModeShortcut(QStringLiteral("Preedit"), QStringLiteral("1"));
         check("duplicate shortcut sets hasValidationErrors", backend.hasValidationErrors());
         check("duplicate shortcut message mentions key", backend.validationMessage().contains(QLatin1String("1")));
@@ -1010,7 +1025,7 @@ Window {
             }
         }
         check("QML Main.qml compiles from qrc", component.isReady());
-        for (const auto* page : {"OverviewPage", "TypingPage", "BackupPage", "AboutPage"}) {
+        for (const auto* page : {"OverviewPage", "TypingPage", "ShortcutsPage", "BackupPage", "AboutPage"}) {
             QQmlComponent child(&engine, QUrl(QStringLiteral("qrc:/lotus/qml/pages/%1.qml").arg(QLatin1String(page))));
             if (!child.isReady()) {
                 qWarning() << child.errorString();
