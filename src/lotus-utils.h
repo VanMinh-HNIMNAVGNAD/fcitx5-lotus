@@ -193,7 +193,8 @@ std::string getFrontendName(fcitx::InputContext* ic);
  */
 struct KeyEntry {
     uint32_t sym;   ///< Key symbol
-    uint32_t state; ///< Key state (modifiers)
+    uint32_t state;          ///< Key state (modifiers)
+    uint64_t receivedUs = 0; ///< Monotonic arrival time for a buffered trigger
 };
 
 /**

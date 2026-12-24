@@ -14,6 +14,7 @@ set(fcitx_lotus_core_sources
     ${CMAKE_CURRENT_SOURCE_DIR}/src/lotus-kb-sender.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/lotus-recovery.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/lotus-runtime.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/lotus-diagnostics.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/apphook/lotus-apphook-server.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/apphook/lotus-apphook-protocol.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/lotus-dbus.cpp

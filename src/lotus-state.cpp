@@ -145,7 +145,16 @@ namespace fcitx {
         return engine_.kbSender().submit(msg);
     }
 
+    void LotusState::measureRoute(DeliveryRoute route) {
+        engine_.diagnostics().route(measurement_, route);
+    }
+
+    void LotusState::finishMeasurement(DeliveryOutcome outcome) {
+        engine_.diagnostics().finish(measurement_, outcome, now(CLOCK_MONOTONIC));
+    }
+
     void LotusState::sendBackspaceUinput(size_t count, uint32_t preDelay, uint32_t interval, uint32_t postDelay) {
+        measureRoute(DeliveryRoute::Uinput);
         const auto result = sendKbMsg(KbOp::Backspace, count, preDelay, interval, postDelay);
         if (result != DeliveryResult::Pending) {
             recoverReplacement(result);
@@ -209,6 +218,7 @@ namespace fcitx {
 
     void LotusState::discardForAppChange() {
         cancelPendingUinput();
+        finishMeasurement(DeliveryOutcome::Cancelled);
         endReplacement();
         deferredCommitTimer_.reset();
         deferredCommitPending_ = false;
@@ -532,6 +542,7 @@ namespace fcitx {
             discardForAppChange();
             return;
         }
+        finishMeasurement(DeliveryOutcome::Acknowledged);
         appendCommit(pendingCommitString_);
         endReplacement();
         deferCommits_ = getFrontendName(&ic_) == "dbus";
@@ -546,6 +557,7 @@ namespace fcitx {
             discardForAppChange();
             return;
         }
+        finishMeasurement(result == DeliveryResult::Rejected ? DeliveryOutcome::Rejected : DeliveryOutcome::Uncertain);
         if (result == DeliveryResult::Uncertain) {
             cancelPendingUinput();
         }
@@ -567,6 +579,8 @@ namespace fcitx {
             const auto code = Key::keySymToUnicode(static_cast<KeySym>(bufferedKeys_.pop().sym));
             if (code != 0U) {
                 commitBatch_.push_back(static_cast<char32_t>(code));
+            } else {
+                engine_.diagnostics().drop(1);
             }
             ++dequeued;
         }
@@ -718,18 +732,21 @@ namespace fcitx {
         ++replacementToken_;
         appHookPending_ = false;
         if (allowAppHook) {
-            anchorSent_ = false;
+            measurement_ = engine_.diagnostics().begin(keyReceivedUs_);
+            anchorSent_  = false;
         }
         // WA for libreoffice (issue #162)
         // force use deleteSurroundingText func
         if (isLibreoffice_) {
             flushCommitBatchNow();
+            measureRoute(DeliveryRoute::Surrounding);
             engine_.recordRoute(DeliveryRoute::Surrounding);
             const int delSize = static_cast<int>(diffPart.deletedPart.size());
             if (delSize > 0) {
                 ic_.deleteSurroundingText(-delSize, delSize);
             }
             lotus::fcitx_text::commit(&ic_, diffPart.addedPart, lastCommitTime_);
+            finishMeasurement(DeliveryOutcome::SentOnly);
             return;
         }
 
@@ -763,6 +780,7 @@ namespace fcitx {
                     " frontend=" + frontend + " registered=" + std::to_string(hookRegistered) + " echo=" + std::to_string(echoFrontend) + " ready=" + std::to_string(hookReady) +
                     " selected=" + std::to_string(allowAppHook && hookReady));
         if (hookReady) {
+            measureRoute(DeliveryRoute::AppHook);
             pendingTrigger_     = trigger;
             pendingRemovedText_ = diffPart.deletedPart;
             using lotus::apphook::KeyOperation;
@@ -772,6 +790,7 @@ namespace fcitx {
             }
             if (keys.empty()) {
                 lotus::fcitx_text::commit(&ic_, diffPart.addedPart, lastCommitTime_);
+                finishMeasurement(DeliveryOutcome::SentOnly);
                 return;
             }
             // Echoing frontends use the anchor as an ordering barrier. Wayland
@@ -849,6 +868,7 @@ namespace fcitx {
         }
 
         if (vkUsable()) {
+            measureRoute(DeliveryRoute::Wayland);
             echoDriven = echoFrontend;
             if (!echoDriven) {
                 flushCommitBatchNow();
@@ -858,11 +878,13 @@ namespace fcitx {
                 if (preDelay > 0) {
                     wlr.runAfter(static_cast<int>(preDelay), emitNow);
                     engine_.recordRoute(DeliveryRoute::Wayland);
+                    finishMeasurement(DeliveryOutcome::SentOnly);
                     LOTUS_INFO(wlrLog);
                     return;
                 }
                 if (emitNow()) {
                     engine_.recordRoute(DeliveryRoute::Wayland);
+                    finishMeasurement(DeliveryOutcome::SentOnly);
                     LOTUS_INFO(wlrLog);
                     return;
                 }
@@ -871,6 +893,7 @@ namespace fcitx {
                 injectionBackend_ = InjectionBackend::WlrVirtualKeyboard;
             }
         } else if (x11Backend) {
+            measureRoute(DeliveryRoute::X11);
             echoDriven = echoFrontend;
             if (!echoDriven) {
                 flushCommitBatchNow();
@@ -880,11 +903,13 @@ namespace fcitx {
                 if (preDelay > 0) {
                     x11.runAfter(static_cast<int>(preDelay), emitNow);
                     engine_.recordRoute(DeliveryRoute::X11);
+                    finishMeasurement(DeliveryOutcome::SentOnly);
                     LOTUS_INFO(x11Log);
                     return;
                 }
                 if (emitNow()) {
                     engine_.recordRoute(DeliveryRoute::X11);
+                    finishMeasurement(DeliveryOutcome::SentOnly);
                     LOTUS_INFO(x11Log);
                     return;
                 }
@@ -1075,9 +1100,12 @@ namespace fcitx {
         // Both currently delete exactly one code point; normal typing uses
         // separate mode-specific handlers.
         if (currentMode() == LotusMode::SurroundingText) {
+            measurement_ = engine_.diagnostics().begin(keyReceivedUs_);
+            measureRoute(DeliveryRoute::Surrounding);
             engine_.recordRoute(DeliveryRoute::Surrounding);
             ic_.deleteSurroundingText(-1, 1);
             lotus::fcitx_text::commit(&ic_, diffPart.addedPart, lastCommitTime_);
+            finishMeasurement(DeliveryOutcome::SentOnly);
         } else { // Uinput, Smooth, Preedit, etc.
             performReplacement(diffPart, diffPart.deletedPart.front());
         }
@@ -1300,12 +1328,17 @@ namespace fcitx {
                 const size_t charsToDelete = diffPart.deletedPart.size();
 
                 if (charsToDelete > 0) {
+                    measurement_ = engine_.diagnostics().begin(keyReceivedUs_);
+                    measureRoute(DeliveryRoute::Surrounding);
                     engine_.recordRoute(DeliveryRoute::Surrounding);
                     ic->deleteSurroundingText(-static_cast<int>(charsToDelete), static_cast<int>(charsToDelete));
                 }
 
                 if (!diffPart.addedPart.empty()) {
                     lotus::fcitx_text::commit(ic, diffPart.addedPart, lastCommitTime_);
+                }
+                if (charsToDelete > 0) {
+                    finishMeasurement(DeliveryOutcome::SentOnly);
                 }
 
                 (*lotusEngine_).reset();
@@ -1399,10 +1432,13 @@ namespace fcitx {
                     if (surrounding.isValid()) {
                         const size_t oldLen = oldPreBuffer_.size();
                         if (oldLen > 0) {
+                            measurement_ = engine_.diagnostics().begin(keyReceivedUs_);
+                            measureRoute(DeliveryRoute::Surrounding);
                             engine_.recordRoute(DeliveryRoute::Surrounding);
                             ic_.deleteSurroundingText(-static_cast<int>(oldLen), static_cast<int>(oldLen));
                         }
                         lotus::fcitx_text::commit(&ic_, commitStr, lastCommitTime_);
+                        finishMeasurement(DeliveryOutcome::SentOnly);
                     } else {
                         lotus::fcitx_text::commit(&ic_, commitStr, lastCommitTime_);
                     }
@@ -1557,6 +1593,9 @@ namespace fcitx {
         if (replacementDeadlineMs_ == 0 || nowMs() < replacementDeadlineMs_) {
             return;
         }
+        if (canDeliverReplacement()) {
+            finishMeasurement(DeliveryOutcome::TimedOut);
+        }
         LOTUS_WARN("Replacement ack timed out: " << replacementProgress());
         recoverReplacement(DeliveryResult::Uncertain);
     }
@@ -1630,6 +1669,7 @@ namespace fcitx {
                 if (!keyUtf8Check.empty()) {
                     bufferKey({.sym = symToBuffer, .state = stateToBuffer}, "replacement");
                 } else {
+                    engine_.diagnostics().drop(1);
                     LOTUS_DEBUG("Consumed non-text key during replacement");
                 }
                 keyEvent.filterAndAccept();
@@ -1829,6 +1869,7 @@ namespace fcitx {
         }
         emojiBuffer_.clear();
         emojiCandidates_.clear();
+        engine_.diagnostics().drop(bufferedKeys_.size());
         bufferedKeys_.clear();
         if (!keepSentenceState) {
             shouldCapitalize_ = false;
@@ -2054,7 +2095,9 @@ namespace fcitx {
     }
 
     void LotusState::bufferKey(KeyEntry entry, std::string_view phase) {
+        entry.receivedUs = keyReceivedUs_;
         const bool queued = bufferedKeys_.push(entry);
+        engine_.diagnostics().queue(bufferedKeys_.size(), queued);
         if (!queued) {
             LOTUS_WARN("Key buffer full during " << phase << ": dropped incoming key, queued=" << bufferedKeys_.size());
         }
@@ -2062,14 +2105,17 @@ namespace fcitx {
     }
 
     void LotusState::replayBufferedKeys() {
+        const auto originalTime = keyReceivedUs_;
         size_t dequeued = 0;
         while (!bufferedKeys_.empty()) {
             const KeyEntry entry = bufferedKeys_.pop();
+            keyReceivedUs_ = entry.receivedUs;
             ++dequeued;
             auto           sym = static_cast<KeySym>(entry.sym);
             KeyStates      state(entry.state);
             const uint32_t keyCodePoint = Key::keySymToUnicode(sym);
             if (keyCodePoint == 0U) {
+                engine_.diagnostics().drop(1);
                 LOTUS_DEBUG("Skipped non-text key during replay");
                 continue;
             }
@@ -2125,6 +2171,7 @@ namespace fcitx {
                 break;
             }
         }
+        keyReceivedUs_ = originalTime;
         if (dequeued > 0) {
             LOTUS_DEBUG("Buffered key replay: dequeued=" << dequeued << " remaining=" << bufferedKeys_.size());
         }

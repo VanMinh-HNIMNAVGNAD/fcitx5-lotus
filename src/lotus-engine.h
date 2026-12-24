@@ -33,6 +33,7 @@
 #include "common-export.h"
 #include "lotus-kb-sender.h"
 #include "lotus-runtime.h"
+#include "lotus-diagnostics.h"
 #include "apphook/lotus-apphook-server.h"
 
 // Owned through shared/unique pointers, so the full types stay in the .cpp files.
@@ -84,6 +85,11 @@ namespace fcitx {
          * @return True when the mouse watcher is connected or the keyboard socket is open.
          */
         [[nodiscard]] bool uinputServerAvailable() const;
+
+        /// @brief Main-loop aggregate diagnostics for the current session.
+        DeliveryDiagnostics& diagnostics() {
+            return diagnostics_;
+        }
 
         /// @brief Export status on the session bus for the actual addon.
         void startStatusService();
@@ -279,6 +285,7 @@ namespace fcitx {
 
         KbSender                                             kbSender_;
         DeliveryRoute                                        lastRoute_ = DeliveryRoute::None;
+        DeliveryDiagnostics                                  diagnostics_;
         LotusRuntime                                         runtime_;
         std::unique_ptr<EventSourceIO>                       runtimeIO_;
         std::unique_ptr<EventSourceTime>                     runtimeRetry_;

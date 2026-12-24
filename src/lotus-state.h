@@ -20,6 +20,7 @@
 #include "lotus-key-buffer.h"
 #include "common-protocol.h"
 #include "lotus-recovery.h"
+#include "lotus-diagnostics.h"
 #include "lotus-utils.h"
 
 #include <chrono>
@@ -173,6 +174,8 @@ namespace fcitx {
         bool                                  appHookPending_        = false; ///< Context-local AppHook replacement, including completion processing
         std::u32string                        pendingCommitString_;
         std::u32string                        pendingRemovedText_;
+        DeliverySample                        measurement_;
+        uint64_t                              keyReceivedUs_ = 0;
         char32_t                              pendingTrigger_ = 0;
         bool                                  anchorSent_     = false;
         std::unique_ptr<EventSourceTime>      replacementTimer_;
@@ -278,6 +281,12 @@ namespace fcitx {
 
         /// @brief Ends the request without replaying a possibly applied deletion.
         void recoverReplacement(DeliveryResult result);
+
+        /// @brief Track a backend attempt for the current replacement.
+        void measureRoute(DeliveryRoute route);
+
+        /// @brief Record completion or failure without exposing text.
+        void finishMeasurement(DeliveryOutcome outcome);
 
         /// @brief Clears the active request and invalidates all its scheduled callbacks.
         void endReplacement();

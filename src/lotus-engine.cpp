@@ -284,6 +284,8 @@ namespace fcitx {
     }
 
     void LotusEngine::startStatusService() {
+        runtime_.readDiagnostics  = [this] { return diagnostics_.json(); };
+        runtime_.clearDiagnostics = [this] { diagnostics_.clear(); };
         runtime_.status = [this] {
             auto* ic = activeContext_.get();
             const bool focused = ic && ic->hasFocus() && !ic->capabilityFlags().testAny(CapabilityFlag::Password);
@@ -679,6 +681,7 @@ namespace fcitx {
     }
 
     void LotusEngine::keyEvent(const InputMethodEntry& /*entry*/, KeyEvent& keyEvent) {
+        const auto receivedUs = now(CLOCK_MONOTONIC);
         auto* ic = keyEvent.inputContext();
         if (ic == nullptr) {
             return;
@@ -695,6 +698,7 @@ namespace fcitx {
             return;
         }
 
+        state->keyReceivedUs_ = receivedUs;
         if (isSelectingAppMode_ && g_mouseClicked.load(std::memory_order_acquire)) {
             closeAppModeMenu();
             ic->inputPanel().reset();

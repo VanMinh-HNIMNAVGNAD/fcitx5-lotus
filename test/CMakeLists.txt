@@ -216,6 +216,8 @@ add_lotus_headless_test(TARGET emoji_history_page_navigation SOURCES emoji-histo
 add_lotus_headless_test(TARGET emoji_search_history SOURCES emoji-search-history.cpp LABELS "unit;emoji")
 add_lotus_headless_test(TARGET emoji_history_unit SOURCES emoji-history-unit.cpp LABELS "unit;emoji")
 add_lotus_headless_test(TARGET kb_sender SOURCES kb-sender.cpp LABELS "unit;socket" USES_KB_SOCKET)
+add_lotus_headless_test(TARGET delivery_diagnostics SOURCES delivery-diagnostics.cpp LABELS "unit;diagnostics")
+add_lotus_headless_test(TARGET diagnostics_addon SOURCES diagnostics-addon.cpp LABELS "integration;diagnostics" USES_KB_SOCKET)
 add_lotus_headless_test(TARGET runtime_status SOURCES runtime-status.cpp LABELS "unit;dbus")
 add_lotus_headless_test(TARGET replacement_recovery SOURCES replacement-recovery.cpp LABELS "unit;smooth")
 add_lotus_headless_test(TARGET replacement_disconnect SOURCES replacement-disconnect.cpp LABELS "integration;smooth;focus" USES_KB_SOCKET)
