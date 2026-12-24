@@ -17,9 +17,7 @@ namespace lotus::settings {
                 return false;
             }
             for (std::size_t i = 0; i < count; ++i) {
-                if (!std::ranges::equal(fields.at(i), kNames.at(i), [](char ch, char lower) {
-                        return (ch >= 'A' && ch <= 'Z' ? ch - 'A' + 'a' : ch) == lower;
-                    })) {
+                if (!std::ranges::equal(fields.at(i), kNames.at(i), [](char ch, char lower) { return (ch >= 'A' && ch <= 'Z' ? ch - 'A' + 'a' : ch) == lower; })) {
                     return false;
                 }
             }
@@ -32,13 +30,13 @@ namespace lotus::settings {
             bytes.remove_prefix(3);
         }
         MacroCsv    result;
-        std::size_t line = 1;
+        std::size_t line    = 1;
         std::size_t columns = 0;
-        std::size_t pos = 0;
+        std::size_t pos     = 0;
         while (pos < bytes.size()) {
-            const auto start = line;
+            const auto                 start = line;
             std::array<std::string, 4> fields;
-            std::size_t count = 0;
+            std::size_t                count = 0;
             for (;;) {
                 if (count == fields.size()) {
                     return {.rows = {}, .errorLine = line};
@@ -126,11 +124,11 @@ namespace lotus::settings {
 
     std::vector<std::size_t> jsonItemLines(std::string_view bytes) {
         std::vector<std::size_t> lines;
-        std::size_t line = 1;
-        int depth = 0;
-        bool quoted = false;
-        bool escaped = false;
-        bool next = false;
+        std::size_t              line    = 1;
+        int                      depth   = 0;
+        bool                     quoted  = false;
+        bool                     escaped = false;
+        bool                     next    = false;
         for (const auto ch : bytes) {
             if (ch == '\n') {
                 ++line;

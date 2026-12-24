@@ -47,7 +47,7 @@ void testMacroTransfer(SettingsBackend& backend, const QString& directory) {
         backend.upsertMacro({}, QStringLiteral("changed"), QStringLiteral("stale"));
         check("reject stale preview", !backend.applyMacroImport());
         const auto before = backend.macros();
-        QFile file(path);
+        QFile      file(path);
         const auto bad = QLatin1String(suffix) == QLatin1String("csv") ? QByteArray("key,value\na,one\nb,\"open") : QByteArray("[\n{\"key\":\"a\",\"value\":\"one\"},\n{}]");
         check("write invalid fixture", file.open(QIODevice::WriteOnly | QIODevice::Truncate) && file.write(bad) == bad.size());
         file.close();

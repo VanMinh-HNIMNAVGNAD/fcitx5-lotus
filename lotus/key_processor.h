@@ -92,8 +92,8 @@ namespace lotus {
         std::optional<BracketTransformMode> bracketTransform = std::nullopt; // "[ -> ơ, ] -> ư" mode
         std::string                         timeFormat       = "%H:%M";      // Format of the $TIME macro
         std::string                         dateFormat       = "%d/%m/%Y";   // Format of the $DATE macro
-        bool                                macroPrefix      = false;         // Recognize configured semicolon triggers
-        bool                                developerMode    = false;         // Protect addresses and code tokens
+        bool                                macroPrefix      = false;        // Recognize configured semicolon triggers
+        bool                                developerMode    = false;        // Protect addresses and code tokens
     };
 
     /**

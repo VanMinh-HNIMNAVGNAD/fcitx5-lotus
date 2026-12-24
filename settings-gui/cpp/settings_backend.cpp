@@ -384,8 +384,7 @@ namespace {
 
 SettingsBackend::SettingsBackend(I18nBridge* i18n, QObject* parent) : QObject(parent), i18n_(i18n) {
     LotusDBusClient::watchController(controllerWatcher_);
-    connect(&controllerWatcher_, &QDBusServiceWatcher::serviceOwnerChanged, this,
-            [this](const QString&, const QString&, const QString&) { retryConnection(); });
+    connect(&controllerWatcher_, &QDBusServiceWatcher::serviceOwnerChanged, this, [this](const QString&, const QString&, const QString&) { retryConnection(); });
     connect(this, &SettingsBackend::stateChanged, this, &SettingsBackend::runtimeStatusChanged);
     controllerRunning_ = LotusDBusClient::controllerRunning();
     scanDesktopEntries();
@@ -1118,7 +1117,7 @@ QStringList SettingsBackend::sectionConfigKeys(const QString& sectionId) const {
     if (sectionId == QLatin1String("macro_behavior")) {
         return {
             QStringLiteral("EnableMacro"), QStringLiteral("CapitalizeMacro"), QStringLiteral("EnableMacroInOffMode"), QStringLiteral("MacroSkipTriggerModifier"),
-            QStringLiteral("TimeFormat"),  QStringLiteral("DateFormat"), QStringLiteral("EnableScopedMacros"), QStringLiteral("EnableMacroPrefix"),
+            QStringLiteral("TimeFormat"),  QStringLiteral("DateFormat"),      QStringLiteral("EnableScopedMacros"),   QStringLiteral("EnableMacroPrefix"),
         };
     }
     if (sectionId == QLatin1String("dict_status")) {

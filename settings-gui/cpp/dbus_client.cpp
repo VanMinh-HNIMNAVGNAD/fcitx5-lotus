@@ -28,16 +28,16 @@ namespace {
     const QString kAddonConfig    = QStringLiteral("fcitx://config/addon/lotus");
     constexpr int kIfaceTimeoutMs = 2000;
 
-    QDBusMessage runtimeCall(const QString& method) {
-        auto call = QDBusMessage::createMethodCall(QStringLiteral("org.fcitx.Fcitx5.Lotus"), QStringLiteral("/org/fcitx/Fcitx5/Lotus"),
-                                                   QStringLiteral("org.fcitx.Fcitx5.Lotus1"), method);
+    QDBusMessage  runtimeCall(const QString& method) {
+        auto call =
+            QDBusMessage::createMethodCall(QStringLiteral("org.fcitx.Fcitx5.Lotus"), QStringLiteral("/org/fcitx/Fcitx5/Lotus"), QStringLiteral("org.fcitx.Fcitx5.Lotus1"), method);
         call.setAutoStartService(false);
         return call;
     }
 
     bool knownRoute(const QString& route) {
         static const QStringList kRoutes{QStringLiteral("none"), QStringLiteral("apphook"), QStringLiteral("wayland"),
-                                         QStringLiteral("x11"), QStringLiteral("uinput"), QStringLiteral("surrounding")};
+                                         QStringLiteral("x11"),  QStringLiteral("uinput"),  QStringLiteral("surrounding")};
         return kRoutes.contains(route);
     }
 
@@ -54,8 +54,8 @@ namespace {
             return {};
         }
         QJsonObject clean{{QStringLiteral("version"), 1}};
-        for (const auto* key : {"replacements", "completed", "sentOnly", "timeouts", "missingAck", "uncertain", "rejected", "cancelled", "switches",
-                                "droppedKeys", "overflows", "queuePeak"}) {
+        for (const auto* key :
+             {"replacements", "completed", "sentOnly", "timeouts", "missingAck", "uncertain", "rejected", "cancelled", "switches", "droppedKeys", "overflows", "queuePeak"}) {
             const auto value = root.value(QLatin1String(key));
             if (value.toInteger(-1) < 0) {
                 return {};
@@ -85,8 +85,7 @@ namespace {
         const auto study = root.value(QStringLiteral("postDelayStudy")).toObject();
         if (!study.isEmpty()) {
             QJsonObject totals;
-            for (const auto* key : {"samples", "postDelayMsTotal", "proposedMsTotal", "echoGapMsTotal", "backspaceIntervalMsTotal", "commitIntervalMsTotal",
-                                    "completionUsTotal"}) {
+            for (const auto* key : {"samples", "postDelayMsTotal", "proposedMsTotal", "echoGapMsTotal", "backspaceIntervalMsTotal", "commitIntervalMsTotal", "completionUsTotal"}) {
                 const auto value = study.value(QLatin1String(key));
                 if (value.toInteger(-1) < 0) {
                     totals = {};
@@ -103,7 +102,7 @@ namespace {
 
     QVariant unwrapDbusValue(const QVariant& value);
 
-    QVariant      readDbusElement(const QDBusArgument& arg) {
+    QVariant readDbusElement(const QDBusArgument& arg) {
         switch (arg.currentType()) {
             case QDBusArgument::BasicType: return arg.asVariant();
             case QDBusArgument::VariantType: {
@@ -274,10 +273,18 @@ QVariantMap LotusDBusClient::decodeStatus(const QDBusPendingCall& call) {
     if (backend.metaType() == QMetaType::fromType<QString>() && knownRoute(backend.toString())) {
         result.insert(QStringLiteral("backend"), backend);
     }
-    const auto reason = fields.value(QStringLiteral("reason"));
+    const auto               reason = fields.value(QStringLiteral("reason"));
     static const QStringList kReasons{
-        QString(), QStringLiteral("manual"), QStringLiteral("unavailable"), QStringLiteral("deferred"), QStringLiteral("stable"), QStringLiteral("client-preedit"),
-        QStringLiteral("surrounding"), QStringLiteral("verified"), QStringLiteral("panel-preedit"), QStringLiteral("passthrough"),
+        QString(),
+        QStringLiteral("manual"),
+        QStringLiteral("unavailable"),
+        QStringLiteral("deferred"),
+        QStringLiteral("stable"),
+        QStringLiteral("client-preedit"),
+        QStringLiteral("surrounding"),
+        QStringLiteral("verified"),
+        QStringLiteral("panel-preedit"),
+        QStringLiteral("passthrough"),
     };
     if (reason.metaType() == QMetaType::fromType<QString>() && kReasons.contains(reason.toString())) {
         result.insert(QStringLiteral("reason"), reason);

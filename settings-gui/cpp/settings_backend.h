@@ -64,55 +64,55 @@ class SettingsBackend : public QObject {
     /** @brief Clear delivery statistics and invalidate stale previews. */
     Q_INVOKABLE bool clearDiagnostics();
     /** @brief Atomically write only the exact inspected diagnostics to a local path. */
-    Q_INVOKABLE bool exportDiagnostics(const QString& fileUrl, const QString& text) const;
+    Q_INVOKABLE bool             exportDiagnostics(const QString& fileUrl, const QString& text) const;
 
-    [[nodiscard]] bool                           fcitxOffline() const;
-    [[nodiscard]] bool                           hasUnsavedChanges() const;
-    [[nodiscard]] bool                           hasValidationErrors() const;
-    [[nodiscard]] QString                        validationMessage() const;
-    [[nodiscard]] static QString                 appVersion();
-    [[nodiscard]] QVariantMap                    values() const;
-    [[nodiscard]] QVariantList                   modeList() const;
-    [[nodiscard]] QVariantList                   appRules() const;
-    [[nodiscard]] QVariantList                   macros() const;
-    [[nodiscard]] QVariantList                   dictionaryWords() const;
-    [[nodiscard]] int                            totalWordCount() const;
-    [[nodiscard]] QVariantList                   keymapBindings() const;
-    [[nodiscard]] QVariantList                   keymapPresets() const;
-    [[nodiscard]] QVariantList                   bambooActions() const;
+    [[nodiscard]] bool           fcitxOffline() const;
+    [[nodiscard]] bool           hasUnsavedChanges() const;
+    [[nodiscard]] bool           hasValidationErrors() const;
+    [[nodiscard]] QString        validationMessage() const;
+    [[nodiscard]] static QString appVersion();
+    [[nodiscard]] QVariantMap    values() const;
+    [[nodiscard]] QVariantList   modeList() const;
+    [[nodiscard]] QVariantList   appRules() const;
+    [[nodiscard]] QVariantList   macros() const;
+    [[nodiscard]] QVariantList   dictionaryWords() const;
+    [[nodiscard]] int            totalWordCount() const;
+    [[nodiscard]] QVariantList   keymapBindings() const;
+    [[nodiscard]] QVariantList   keymapPresets() const;
+    [[nodiscard]] QVariantList   bambooActions() const;
 
     /** @brief Run an isolated preview using the selected application scope. */
-    Q_INVOKABLE QVariantMap                      previewTypingForApp(const QString& input, const QString& method, const QString& app);
-    Q_INVOKABLE QVariantMap                      previewTyping(const QString& input, const QString& method);
-    Q_INVOKABLE void                             retryConnection();
-    Q_INVOKABLE void                             setValue(const QString& key, const QVariant& val);
-    Q_INVOKABLE [[nodiscard]] QVariantList       getEnumOptions(const QString& key) const;
-    Q_INVOKABLE [[nodiscard]] QVariantList       getAppModeOptions() const;
-    Q_INVOKABLE [[nodiscard]] QString            optionTitle(const QString& key) const;
-    Q_INVOKABLE [[nodiscard]] QString            optionDescription(const QString& key) const;
-    Q_INVOKABLE [[nodiscard]] QVariant           optionDefault(const QString& key) const;
-    Q_INVOKABLE bool                             applyAll();
-    Q_INVOKABLE void                             cancelAll();
+    Q_INVOKABLE QVariantMap                previewTypingForApp(const QString& input, const QString& method, const QString& app);
+    Q_INVOKABLE QVariantMap                previewTyping(const QString& input, const QString& method);
+    Q_INVOKABLE void                       retryConnection();
+    Q_INVOKABLE void                       setValue(const QString& key, const QVariant& val);
+    Q_INVOKABLE [[nodiscard]] QVariantList getEnumOptions(const QString& key) const;
+    Q_INVOKABLE [[nodiscard]] QVariantList getAppModeOptions() const;
+    Q_INVOKABLE [[nodiscard]] QString      optionTitle(const QString& key) const;
+    Q_INVOKABLE [[nodiscard]] QString      optionDescription(const QString& key) const;
+    Q_INVOKABLE [[nodiscard]] QVariant     optionDefault(const QString& key) const;
+    Q_INVOKABLE bool                       applyAll();
+    Q_INVOKABLE void                       cancelAll();
 
-    Q_INVOKABLE [[nodiscard]] bool               isSectionModifiedFromDefault(const QString& sectionId) const;
-    Q_INVOKABLE [[nodiscard]] QVariantList       getSectionResetChanges(const QString& sectionId) const;
-    Q_INVOKABLE bool                             resetSection(const QString& sectionId);
+    Q_INVOKABLE [[nodiscard]] bool         isSectionModifiedFromDefault(const QString& sectionId) const;
+    Q_INVOKABLE [[nodiscard]] QVariantList getSectionResetChanges(const QString& sectionId) const;
+    Q_INVOKABLE bool                       resetSection(const QString& sectionId);
 
-    Q_INVOKABLE void                             reorderModes(int fromIdx, int toIdx);
-    Q_INVOKABLE void                             setModeVisible(const QString& name, bool vis);
-    Q_INVOKABLE void                             setModeShortcut(const QString& name, const QString& key);
+    Q_INVOKABLE void                       reorderModes(int fromIdx, int toIdx);
+    Q_INVOKABLE void                       setModeVisible(const QString& name, bool vis);
+    Q_INVOKABLE void                       setModeShortcut(const QString& name, const QString& key);
 
-    Q_INVOKABLE void                             addAppRule(const QString& appId);
-    Q_INVOKABLE void                             updateAppRule(const QString& appId, int mode, int commit, int backspace, int post);
-    Q_INVOKABLE void                             removeAppRule(const QString& appId);
+    Q_INVOKABLE void                       addAppRule(const QString& appId);
+    Q_INVOKABLE void                       updateAppRule(const QString& appId, int mode, int commit, int backspace, int post);
+    Q_INVOKABLE void                       removeAppRule(const QString& appId);
 
-    Q_INVOKABLE void                             upsertMacro(const QString& oldKey, const QString& newKey, const QString& val);
-    Q_INVOKABLE void                             removeMacro(const QString& key);
+    Q_INVOKABLE void                       upsertMacro(const QString& oldKey, const QString& newKey, const QString& val);
+    Q_INVOKABLE void                       removeMacro(const QString& key);
     /** @brief Edit one macro identified by (application, key). Group names do not affect lookup. */
     Q_INVOKABLE void upsertScopedMacro(const QString& oldKey, const QString& oldApp, const QString& key, const QString& value, const QString& group, const QString& app);
     /** @brief Remove only the specified application override or global macro. */
-    Q_INVOKABLE void removeScopedMacro(const QString& key, const QString& app);
-    Q_INVOKABLE [[nodiscard]] static bool        isValidMacroKey(const QString& key);
+    Q_INVOKABLE void                      removeScopedMacro(const QString& key, const QString& app);
+    Q_INVOKABLE [[nodiscard]] static bool isValidMacroKey(const QString& key);
 
     /** @brief Export all staged macros to CSV or JSON. */
     Q_INVOKABLE bool exportMacros(const QString& fileUrl);
@@ -121,17 +121,17 @@ class SettingsBackend : public QObject {
     /** @brief Stage the exact preview only if the macro draft is unchanged. */
     Q_INVOKABLE bool applyMacroImport();
     /** @brief Discard the temporary import without touching any edits. */
-    Q_INVOKABLE void cancelMacroImport();
+    Q_INVOKABLE void                       cancelMacroImport();
 
-    Q_INVOKABLE void                             addWord(const QString& word);
-    Q_INVOKABLE void                             removeWord(const QString& word);
-    Q_INVOKABLE [[nodiscard]] QVariantList       filterWords(const QString& query, int limit) const;
-    Q_INVOKABLE [[nodiscard]] int                countMatchingWords(const QString& query) const;
-    Q_INVOKABLE [[nodiscard]] static bool        isValidWord(const QString& word);
+    Q_INVOKABLE void                       addWord(const QString& word);
+    Q_INVOKABLE void                       removeWord(const QString& word);
+    Q_INVOKABLE [[nodiscard]] QVariantList filterWords(const QString& query, int limit) const;
+    Q_INVOKABLE [[nodiscard]] int          countMatchingWords(const QString& query) const;
+    Q_INVOKABLE [[nodiscard]] static bool  isValidWord(const QString& word);
 
-    Q_INVOKABLE void                             applyKeymapPreset(const QString& presetName);
-    Q_INVOKABLE void                             upsertKeymap(const QString& key, const QString& actionCode);
-    Q_INVOKABLE void                             removeKeymap(const QString& key);
+    Q_INVOKABLE void                       applyKeymapPreset(const QString& presetName);
+    Q_INVOKABLE void                       upsertKeymap(const QString& key, const QString& actionCode);
+    Q_INVOKABLE void                       removeKeymap(const QString& key);
 
     /** @brief List saved local profiles. */
     [[nodiscard]] QStringList profileNames() const;
@@ -148,7 +148,7 @@ class SettingsBackend : public QObject {
     /** @brief Apply only the last reviewed snapshot and roll back partial writes. */
     Q_INVOKABLE bool applyProfile();
     /** @brief Invalidate a pending preview without applying changes. */
-    Q_INVOKABLE void cancelProfile();
+    Q_INVOKABLE void                             cancelProfile();
 
     Q_INVOKABLE QStringList                      backupDrafts(const QVariantMap& components) const;
     Q_INVOKABLE bool                             exportBackup(const QString& fileUrl, const QVariantMap& components);

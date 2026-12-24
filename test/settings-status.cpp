@@ -39,9 +39,9 @@ namespace {
       public Q_SLOTS:
         QString GetDiagnostics() const {
             const auto base = QByteArrayLiteral(R"({"version":1,"replacements":0,"completed":0,"sentOnly":0,"timeouts":0,"missingAck":0,"uncertain":0,"rejected":0,)"
-                                  R"("cancelled":0,"switches":0,"droppedKeys":0,"overflows":0,"queuePeak":0,"untrusted":"SECRET_MARKER",)"
-                                  R"("routes":[{"backend":"uinput","acks":0,"sentOnly":0,"timeouts":0,"rejected":0,"uncertain":0,"cancelled":0,)"
-                                  R"("medianUs":null,"p95Us":null,"sendMedianUs":null,"sendP95Us":null,"extra":"SECRET_MARKER"}]})");
+                                                R"("cancelled":0,"switches":0,"droppedKeys":0,"overflows":0,"queuePeak":0,"untrusted":"SECRET_MARKER",)"
+                                                R"("routes":[{"backend":"uinput","acks":0,"sentOnly":0,"timeouts":0,"rejected":0,"uncertain":0,"cancelled":0,)"
+                                                R"("medianUs":null,"p95Us":null,"sendMedianUs":null,"sendP95Us":null,"extra":"SECRET_MARKER"}]})");
             if (study.isEmpty()) {
                 return QString::fromUtf8(base);
             }
@@ -77,7 +77,7 @@ void testSettingsStatus(SettingsBackend& backend, QObject& controller) {
     if (!check("diagnostics test directory", directory.isValid())) {
         return;
     }
-    const auto onBus = [&controller](auto fn) { return QMetaObject::invokeMethod(&controller, fn, Qt::BlockingQueuedConnection); };
+    const auto onBus   = [&controller](auto fn) { return QMetaObject::invokeMethod(&controller, fn, Qt::BlockingQueuedConnection); };
     const auto busName = QStringLiteral("mock-fcitx-conn");
     auto       bus     = QDBusConnection(busName);
     const auto flag    = QStringLiteral("uinputAvailable");
@@ -86,7 +86,7 @@ void testSettingsStatus(SettingsBackend& backend, QObject& controller) {
 
     check("no diagnostics on legacy addon", backend.readDiagnostics().isEmpty() && !backend.clearDiagnostics());
     std::unique_ptr<MockStatus> status;
-    bool registered = false;
+    bool                        registered = false;
     onBus([&] {
         status     = std::make_unique<MockStatus>();
         registered = bus.registerObject(kPath, status.get(), QDBusConnection::ExportAllSlots) && bus.registerService(kService);
@@ -95,8 +95,10 @@ void testSettingsStatus(SettingsBackend& backend, QObject& controller) {
     backend.setValue(QStringLiteral("ModernStyle"), false);
     poll(backend);
     const auto snapshot = backend.runtimeStatus();
-    check("false and off are known", snapshot.contains(flag) && !snapshot.value(flag).toBool() && snapshot.contains(QStringLiteral("activeMode")) && snapshot.value(QStringLiteral("activeMode")).toInt() == 0 &&
-              snapshot.value(QStringLiteral("selectedMode")).toInt() == 5 && snapshot.contains(QStringLiteral("autoMode")));
+    check("false and off are known",
+          snapshot.contains(flag) && !snapshot.value(flag).toBool() && snapshot.contains(QStringLiteral("activeMode")) &&
+              snapshot.value(QStringLiteral("activeMode")).toInt() == 0 && snapshot.value(QStringLiteral("selectedMode")).toInt() == 5 &&
+              snapshot.contains(QStringLiteral("autoMode")));
     const auto preview = backend.readDiagnostics();
     const auto path    = directory.path() + QStringLiteral("/diagnostics.json");
     const auto url     = QUrl::fromLocalFile(path).toString();
@@ -109,8 +111,12 @@ void testSettingsStatus(SettingsBackend& backend, QObject& controller) {
     const auto studyKey = QStringLiteral("postDelayStudy");
     check("study omitted on older versions", !preview.contains(studyKey));
     const QJsonObject totals{
-        {QStringLiteral("samples"), 0}, {QStringLiteral("postDelayMsTotal"), 12}, {QStringLiteral("proposedMsTotal"), 10},
-        {QStringLiteral("echoGapMsTotal"), 8}, {QStringLiteral("backspaceIntervalMsTotal"), 6}, {QStringLiteral("commitIntervalMsTotal"), 4},
+        {QStringLiteral("samples"), 0},
+        {QStringLiteral("postDelayMsTotal"), 12},
+        {QStringLiteral("proposedMsTotal"), 10},
+        {QStringLiteral("echoGapMsTotal"), 8},
+        {QStringLiteral("backspaceIntervalMsTotal"), 6},
+        {QStringLiteral("commitIntervalMsTotal"), 4},
         {QStringLiteral("completionUsTotal"), 9000},
     };
     onBus([&] {
@@ -118,8 +124,8 @@ void testSettingsStatus(SettingsBackend& backend, QObject& controller) {
         status->study.insert(QStringLiteral("extra"), QStringLiteral("SECRET_MARKER"));
     });
     const auto withStudy = backend.readDiagnostics();
-    check("only seven study counters", !withStudy.contains(QLatin1String("SECRET_MARKER")) &&
-              QJsonDocument::fromJson(withStudy.toUtf8()).object().value(studyKey).toObject() == totals);
+    check("only seven study counters",
+          !withStudy.contains(QLatin1String("SECRET_MARKER")) && QJsonDocument::fromJson(withStudy.toUtf8()).object().value(studyKey).toObject() == totals);
     for (const auto& key : totals.keys()) {
         onBus([&] {
             status->study = totals;
@@ -145,8 +151,9 @@ void testSettingsStatus(SettingsBackend& backend, QObject& controller) {
     poll(backend);
     check("unknown reason hidden", !backend.runtimeStatus().contains(QStringLiteral("reason")));
     check("missing field does not retain stale false", !backend.runtimeStatus().contains(flag));
-    check("wrong types and unknown fields are ignored", !backend.runtimeStatus().contains(QStringLiteral("activeMode")) &&
-              !backend.runtimeStatus().contains(QStringLiteral("secret")) && backend.runtimeStatus().value(QStringLiteral("backend")).toString() == QLatin1String("uinput"));
+    check("wrong types and unknown fields are ignored",
+          !backend.runtimeStatus().contains(QStringLiteral("activeMode")) && !backend.runtimeStatus().contains(QStringLiteral("secret")) &&
+              backend.runtimeStatus().value(QStringLiteral("backend")).toString() == QLatin1String("uinput"));
     onBus([&] { status->fields.insert(QStringLiteral("version"), 2U); });
     poll(backend);
     check("unsupported version", !backend.runtimeStatus().contains(QStringLiteral("backend")));

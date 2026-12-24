@@ -49,8 +49,8 @@ namespace lotus {
     }
 
     DeveloperToken developerToken(std::u32string_view keys) {
-        if (keys.find_first_of(U"/\\") != keys.npos || keys.starts_with(U"www.") || keys.starts_with(U"http:") || keys.starts_with(U"https:") ||
-            keys.starts_with(U"ftp:") || (keys.size() > 1 && keys.find(U'@', 1) != keys.npos)) {
+        if (keys.find_first_of(U"/\\") != keys.npos || keys.starts_with(U"www.") || keys.starts_with(U"http:") || keys.starts_with(U"https:") || keys.starts_with(U"ftp:") ||
+            (keys.size() > 1 && keys.find(U'@', 1) != keys.npos)) {
             return DeveloperToken::Address;
         }
         if (keys.find(U'_') != keys.npos) {
@@ -66,9 +66,9 @@ namespace lotus {
 
     bool developerKeyword(std::u32string_view word) {
         static constexpr auto kKeywords = std::to_array<std::u32string_view>({
-            U"async", U"await", U"bool", U"break", U"case", U"catch", U"checkout", U"class", U"const", U"continue", U"def", U"else", U"enum",
-            U"export", U"false", U"float", U"for", U"from", U"function", U"git", U"if", U"import", U"int", U"let", U"new", U"null", U"private",
-            U"public", U"return", U"static", U"struct", U"switch", U"this", U"throw", U"true", U"try", U"var", U"void", U"while",
+            U"async",   U"await",  U"bool",   U"break",  U"case",   U"catch",    U"checkout", U"class", U"const",  U"continue", U"def", U"else", U"enum",
+            U"export",  U"false",  U"float",  U"for",    U"from",   U"function", U"git",      U"if",    U"import", U"int",      U"let", U"new",  U"null",
+            U"private", U"public", U"return", U"static", U"struct", U"switch",   U"this",     U"throw", U"true",   U"try",      U"var", U"void", U"while",
         });
         return std::ranges::find(kKeywords, word) != kKeywords.end();
     }

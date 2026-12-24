@@ -19,7 +19,11 @@ namespace lotus {
     [[nodiscard]] std::shared_ptr<const Dictionary> developerExceptions(std::string_view words);
 
     /** @brief Strong signals take effect immediately. Weak ones apply only to whole words. */
-    enum class DeveloperToken { Text, Identifier, Address };
+    enum class DeveloperToken {
+        Text,
+        Identifier,
+        Address
+    };
 
     /** @brief Classify printable keys in a single uncommitted token. */
     [[nodiscard]] DeveloperToken developerToken(std::u32string_view keys);

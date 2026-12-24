@@ -17,7 +17,7 @@ int run_macro_file() {
     const auto parsed = readMacroCsv(writeMacroCsv(rows));
     if (check("CSV rows", parsed.errorLine == 0 && parsed.rows.size() == rows.size())) {
         for (std::size_t i = 0; i < rows.size(); ++i) {
-            const auto& actual = parsed.rows.at(i);
+            const auto& actual   = parsed.rows.at(i);
             const auto& expected = rows.at(i);
             check("CSV round trip", actual.key == expected.key && actual.value == expected.value && actual.group == expected.group && actual.app == expected.app);
         }

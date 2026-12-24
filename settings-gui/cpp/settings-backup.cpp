@@ -397,9 +397,9 @@ bool SettingsBackend::importBackup(const QString& fileUrl, const QVariantMap& co
 }
 
 bool SettingsBackend::validateBackup(const QJsonObject& obj, const QVariantMap& components, QStringList& words, QStringList& pending) {
-    const bool        wantConfig = components.value(QStringLiteral("config")).toBool();
-    const bool        wantDict   = components.value(QStringLiteral("dictionary")).toBool();
-    const auto        config     = obj.value(QStringLiteral("config"));
+    const bool wantConfig = components.value(QStringLiteral("config")).toBool();
+    const bool wantDict   = components.value(QStringLiteral("dictionary")).toBool();
+    const auto config     = obj.value(QStringLiteral("config"));
     if (!supportedBackup(obj) || (wantConfig && (!config.isObject() || !validBackupConfig(config.toObject().toVariantMap()))) ||
         (wantDict && !decodeDictionary(obj.value(QStringLiteral("dictionary")), words))) {
         emit toastRequested(translate("Invalid backup file"));
@@ -446,9 +446,9 @@ bool SettingsBackend::restoreBackup(const QJsonObject& obj, const QVariantMap& c
     if (!validateBackup(obj, components, words, pending)) {
         return false;
     }
-    const bool wantConfig = components.value(QStringLiteral("config")).toBool();
-    const bool wantDict   = components.value(QStringLiteral("dictionary")).toBool();
-    const auto config     = obj.value(QStringLiteral("config"));
+    const bool  wantConfig = components.value(QStringLiteral("config")).toBool();
+    const bool  wantDict   = components.value(QStringLiteral("dictionary")).toBool();
+    const auto  config     = obj.value(QStringLiteral("config"));
 
     QStringList saved;
     auto        finish = [&](bool ok) {

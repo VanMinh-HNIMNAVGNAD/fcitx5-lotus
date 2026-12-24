@@ -582,7 +582,8 @@ namespace {
         check("isValidMacroKey rejects hyphen", !SettingsBackend::isValidMacroKey(QStringLiteral("a-b")));
         check("isValidMacroKey rejects underscore", !SettingsBackend::isValidMacroKey(QStringLiteral("a_b")));
         check("isValidMacroKey rejects punctuation", !SettingsBackend::isValidMacroKey(QStringLiteral("a!")));
-        check("optional leading semicolon", SettingsBackend::isValidMacroKey(QStringLiteral(";mail")) && !SettingsBackend::isValidMacroKey(QStringLiteral(";")) &&
+        check("optional leading semicolon",
+              SettingsBackend::isValidMacroKey(QStringLiteral(";mail")) && !SettingsBackend::isValidMacroKey(QStringLiteral(";")) &&
                   !SettingsBackend::isValidMacroKey(QStringLiteral("m;ail")) && !SettingsBackend::isValidMacroKey(QStringLiteral(";;mail")));
 
         backend.upsertMacro({}, QStringLiteral("123"), QStringLiteral("Global"));
@@ -594,8 +595,9 @@ namespace {
         };
         check("scope off by default", expand(QStringLiteral("code")) == QLatin1String("Global "));
         backend.setValue(QStringLiteral("EnableScopedMacros"), true);
-        check("scoped draft preview", expand(QStringLiteral("code")) == QStringLiteral("code, Việt\nNam ") &&
-                  expand(QStringLiteral("browser")) == QStringLiteral("browser, Việt\nNam ") && expand(QStringLiteral("term")) == QLatin1String("Global "));
+        check("scoped draft preview",
+              expand(QStringLiteral("code")) == QStringLiteral("code, Việt\nNam ") && expand(QStringLiteral("browser")) == QStringLiteral("browser, Việt\nNam ") &&
+                  expand(QStringLiteral("term")) == QLatin1String("Global "));
         check("save scoped macros", backend.applyAll());
         const auto expected = backend.macros();
         backend.retryConnection();

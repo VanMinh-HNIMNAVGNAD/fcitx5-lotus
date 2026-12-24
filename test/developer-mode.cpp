@@ -36,9 +36,9 @@ int run_developer_mode() {
     const auto address = U"https://example.org/" + std::u32string(600, U'a') + U"/tieengs ";
     check("long address", type(processor, address) == address);
     check("ambiguous", type(processor, U"mas ma ") == U"má ma ");
-    for (const auto* text : {U"const user_id = useEffect ", U"git checkout ", U"https://example.org/docs ", U"minh@example.org ", U"/home/minh/project ",
-                             U"tieengs_id ", U"tieengsID ", U"tieengs@example.org ", U"www.tieengs.vn ", U"~/tieengs/mas ", U"C:\\mas\\tieengs ",
-                             U"https://example.org/mas?q=tieengs&x=1 ", U"_tieengs ", U"MAS_ID "}) {
+    for (const auto* text :
+         {U"const user_id = useEffect ", U"git checkout ", U"https://example.org/docs ", U"minh@example.org ", U"/home/minh/project ", U"tieengs_id ", U"tieengsID ",
+          U"tieengs@example.org ", U"www.tieengs.vn ", U"~/tieengs/mas ", U"C:\\mas\\tieengs ", U"https://example.org/mas?q=tieengs&x=1 ", U"_tieengs ", U"MAS_ID "}) {
         check("preserve raw spelling", type(processor, text) == text);
     }
     check("punctuation", type(processor, U"tieengs_id,mas;tieengs ") == U"tieengs_id,má;tiếng ");

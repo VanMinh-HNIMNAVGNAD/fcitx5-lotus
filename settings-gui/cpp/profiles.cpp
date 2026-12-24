@@ -104,8 +104,9 @@ bool SettingsBackend::captureProfile(const QVariantMap& parts, QJsonObject& snap
     auto config = snapshot.value(QStringLiteral("config")).toObject();
     for (auto it = metadata_.cbegin(); it != metadata_.cend(); ++it) {
         const auto& type = it->type;
-        if (!config.contains(it.key()) && (type == QLatin1String("Boolean") || type == QLatin1String("Integer") || type == QLatin1String("Enum") ||
-                                           type == QLatin1String("String") || type == QLatin1String("Key") || type.startsWith(QLatin1String("List|Key")))) {
+        if (!config.contains(it.key()) &&
+            (type == QLatin1String("Boolean") || type == QLatin1String("Integer") || type == QLatin1String("Enum") || type == QLatin1String("String") ||
+             type == QLatin1String("Key") || type.startsWith(QLatin1String("List|Key")))) {
             config.insert(it.key(), QJsonValue::fromVariant(toWireValue(it.key(), defaultTypedValue(it.key()))));
         }
     }
@@ -182,7 +183,10 @@ QStringList SettingsBackend::profileDifferences(const QJsonObject& before, const
         }
     }
     const auto lists = {
-        std::pair{"rules", "Application Rules"}, std::pair{"macros", "Macros"}, std::pair{"dictionary", "Custom Dictionary"}, std::pair{"keymaps", "Custom Keymap"},
+        std::pair{"rules", "Application Rules"},
+        std::pair{"macros", "Macros"},
+        std::pair{"dictionary", "Custom Dictionary"},
+        std::pair{"keymaps", "Custom Keymap"},
     };
     for (const auto& [key, label] : lists) {
         const auto oldRows = before.value(QLatin1String(key)).toArray();
@@ -227,8 +231,8 @@ QVariantMap SettingsBackend::previewProfile(const QString& name) {
     if (profileRecoveryPending() && !name.isEmpty()) {
         return fail(translate("Restore the interrupted profile switch first."));
     }
-    const auto target = readTarget(name);
-    const auto parts  = profileParts(target);
+    const auto  target = readTarget(name);
+    const auto  parts  = profileParts(target);
     QStringList words;
     QStringList pending;
     if (target.isEmpty() || !validateBackup(target, parts, words, pending)) {
@@ -295,8 +299,8 @@ bool SettingsBackend::applyProfile() {
         config.insert(it.key(), it.value());
     }
     expected.insert(QStringLiteral("config"), config);
-    const bool applied = restoreBackup(target, parts, false) && matches(expected);
-    bool restored = false;
+    const bool applied  = restoreBackup(target, parts, false) && matches(expected);
+    bool       restored = false;
     if (!applied && !recovery) {
         if (!matches(before)) {
             restoreBackup(before, parts, false);

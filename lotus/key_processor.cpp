@@ -855,7 +855,7 @@ namespace lotus {
     void KeyProcessor::rebuildFromText(std::u32string_view text) {
         rawKeys_.clear();
         prefixedKeys_.clear();
-        token_ = DeveloperToken::Text;
+        token_          = DeveloperToken::Text;
         rebuiltPreedit_ = !text.empty();
         engine_.rebuildFromText(text);
         // Go stores the raw rendering here (EngineRebuildFromText does not encode it), unlike

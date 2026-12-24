@@ -130,9 +130,9 @@ bool SettingsBackend::saveMacros(QStringList& savedSections) {
         payload.reserve(macros_.size());
         for (const QVariant& itemVar : std::as_const(macros_)) {
             const QVariantMap m = itemVar.toMap();
-            QVariantMap row{
-                {QStringLiteral("Key"), m.value(QStringLiteral("key")).toString()},
-                {QStringLiteral("Value"), m.value(QStringLiteral("value")).toString()},
+            QVariantMap       row{
+                      {QStringLiteral("Key"), m.value(QStringLiteral("key")).toString()},
+                      {QStringLiteral("Value"), m.value(QStringLiteral("value")).toString()},
             };
             if (metadata_.contains(QStringLiteral("EnableScopedMacros"))) {
                 row.insert(QStringLiteral("App"), m.value(QStringLiteral("app")).toString());

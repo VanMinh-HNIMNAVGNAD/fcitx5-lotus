@@ -38,7 +38,7 @@ namespace {
         if (lines.size() != static_cast<std::size_t>(doc.array().size())) {
             return {.rows = {}, .errorLine = 1};
         }
-        MacroCsv   parsed;
+        MacroCsv parsed;
         for (const auto& value : doc.array()) {
             const auto row  = value.toObject();
             const auto line = lines.at(parsed.rows.size());
@@ -86,18 +86,18 @@ bool SettingsBackend::exportMacros(const QString& fileUrl) {
     const auto bytes = suffix == QLatin1String("json") ? QJsonDocument(json).toJson() : QByteArray::fromStdString(lotus::settings::writeMacroCsv(csv));
     QSaveFile  file(path);
     const bool ok = file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size() && file.commit();
-    emit toastRequested(ok ? translate("Macros exported.") : translate("Could not save macros."));
+    emit       toastRequested(ok ? translate("Macros exported.") : translate("Could not save macros."));
     return ok;
 }
 
 QVariantMap SettingsBackend::previewMacroImport(const QString& fileUrl, const QString& policy) {
     cancelMacroImport();
-    const auto fail = [](const QString& error) { return QVariantMap{{QStringLiteral("valid"), false}, {QStringLiteral("error"), error}}; };
+    const auto fail    = [](const QString& error) { return QVariantMap{{QStringLiteral("valid"), false}, {QStringLiteral("error"), error}}; };
     const auto badLine = [&](std::size_t line) { return fail(translate("Invalid macro data on line %1.").arg(static_cast<qulonglong>(line))); };
     if (policy != QLatin1String("skip") && policy != QLatin1String("keep") && policy != QLatin1String("replace")) {
         return fail(translate("Choose how to handle duplicate keys."));
     }
-    QFile file(localPath(fileUrl));
+    QFile      file(localPath(fileUrl));
     const auto suffix = QFileInfo(file).suffix().toLower();
     if (suffix != QLatin1String("csv") && suffix != QLatin1String("json")) {
         return fail(translate("Choose a .csv or .json file."));
@@ -126,8 +126,8 @@ QVariantMap SettingsBackend::previewMacroImport(const QString& fileUrl, const QS
     if (parsed.errorLine != 0) {
         return badLine(parsed.errorLine);
     }
-    QVariantList merged = macros_;
-    QVariantList changes;
+    QVariantList              merged = macros_;
+    QVariantList              changes;
     QHash<QString, qsizetype> positions;
     for (qsizetype index = 0; index < merged.size(); ++index) {
         const auto row = merged.at(index).toMap();
@@ -159,8 +159,7 @@ QVariantMap SettingsBackend::previewMacroImport(const QString& fileUrl, const QS
             } while (positions.contains(id));
         }
         const QVariantMap row{
-            {QStringLiteral("key"), key}, {QStringLiteral("value"), value}, {QStringLiteral("group"), group},
-            {QStringLiteral("app"), app}, {QStringLiteral("invalid"), false},
+            {QStringLiteral("key"), key}, {QStringLiteral("value"), value}, {QStringLiteral("group"), group}, {QStringLiteral("app"), app}, {QStringLiteral("invalid"), false},
         };
         if (action == QLatin1String("replace")) {
             merged[index] = row;
