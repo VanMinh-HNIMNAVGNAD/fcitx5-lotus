@@ -162,6 +162,9 @@ namespace lotus {
          */
         void setMacroTable(std::shared_ptr<const MacroTable> table);
 
+        /** @brief Select the active macro scope. Empty restores global-only behavior. */
+        void setMacroApplication(std::string_view app);
+
         /**
          * @brief Shares a custom dictionary with this processor.
          * @param dictionary Dictionary, shared with the other input contexts (null disables the lookups).
@@ -417,6 +420,7 @@ namespace lotus {
         Engine                            engine_;
         Options                           options_;
         std::shared_ptr<const MacroTable> macroTable_;
+        std::string                       macroApp_;
         std::shared_ptr<const Dictionary> dictionary_;
         std::u32string                    preedit_;
         std::u32string                    commit_;

@@ -112,6 +112,12 @@ namespace lotus {
         macroTable_ = std::move(table);
     }
 
+    void KeyProcessor::setMacroApplication(std::string_view app) {
+        if (macroApp_ != app) {
+            macroApp_ = app;
+        }
+    }
+
     void KeyProcessor::setDictionary(std::shared_ptr<const Dictionary> dictionary) {
         dictionary_ = std::move(dictionary);
     }
@@ -195,7 +201,7 @@ namespace lotus {
         const bool     wordBreak = utils::isWordBreakSymbol(key);
         bool           expanded  = false;
         if ((wordBreak || key == kFcitxTab) && options_.macroEnabled && !macroTableEmpty() && token_ != DeveloperToken::Address) {
-            if (const auto value = macroTable_->get(text)) {
+            if (const auto value = macroTable_->getForApp(macroApp_, text)) {
                 text     = expandMacro(text, *value);
                 expanded = true;
             }
@@ -331,7 +337,7 @@ namespace lotus {
         }
         if (utils::isWordBreakSymbol(keyRune)) {
             if (options_.macroEnabled && macroTable_ != nullptr) {
-                if (const auto macroVal = macroTable_->get(oldText)) {
+                if (const auto macroVal = macroTable_->getForApp(macroApp_, oldText)) {
                     engine_.reset();
                     std::u32string text = expandMacro(oldText, *macroVal);
                     text.push_back(keyRune);
@@ -369,7 +375,7 @@ namespace lotus {
             return std::nullopt;
         }
         const std::u32string text     = getProcessedString(toMask(Mode::PunctuationMode));
-        const auto           macroVal = macroTable_->get(text);
+        const auto           macroVal = macroTable_->getForApp(macroApp_, text);
         if (!macroVal.has_value()) {
             return std::nullopt;
         }
@@ -417,7 +423,7 @@ namespace lotus {
     }
 
     bool KeyProcessor::macroTableEmpty() const {
-        return macroTable_ == nullptr || macroTable_->empty();
+        return macroTable_ == nullptr || macroTable_->emptyForApp(macroApp_);
     }
 
     bool KeyProcessor::shouldRestoreBeforeDigit(char32_t digitRune) const {
@@ -431,7 +437,7 @@ namespace lotus {
         if (options_.macroEnabled && !macroTableEmpty()) {
             std::u32string candidate = getProcessedString(toMask(Mode::PunctuationMode));
             candidate.push_back(digitRune);
-            if (macroTable_->hasPrefix(candidate)) {
+            if (macroTable_->hasPrefixForApp(macroApp_, candidate)) {
                 return false;
             }
         }
@@ -675,7 +681,7 @@ namespace lotus {
             return false;
         }
         if (options_.macroEnabled && !macroTableEmpty()) {
-            if (macroTable_->get(getProcessedString(toMask(Mode::PunctuationMode))).has_value()) {
+            if (macroTable_->getForApp(macroApp_, getProcessedString(toMask(Mode::PunctuationMode))).has_value()) {
                 return false;
             }
         }
@@ -707,7 +713,7 @@ namespace lotus {
             return true;
         }
         if (keyVal == kFcitxTab && options_.macroEnabled && !macroTableEmpty() && !preedit_.empty()) {
-            if (macroTable_->get(getProcessedString(toMask(Mode::PunctuationMode))).has_value()) {
+            if (macroTable_->getForApp(macroApp_, getProcessedString(toMask(Mode::PunctuationMode))).has_value()) {
                 return true;
             }
         }
