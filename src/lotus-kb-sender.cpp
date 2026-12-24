@@ -35,6 +35,24 @@ bool KbSender::writable() const {
     return poll(&socket, 1, 0) == 1 && socket.revents == POLLOUT;
 }
 
+bool KbSender::probe() {
+    std::scoped_lock lock(mutex_);
+    if (fd_.isValid()) {
+        pollfd socket{.fd = fd_.get(), .events = POLLOUT, .revents = 0};
+        if (poll(&socket, 1, 0) != 1) {
+            return false;
+        }
+        if ((socket.revents & (POLLHUP | POLLERR | POLLNVAL)) == 0) {
+            return (socket.revents & POLLOUT) != 0;
+        }
+        // Expose the loss to Auto for one observation even when the peer
+        // restarted quickly. Reconnect on the next idle probe.
+        fd_.reset();
+        return false;
+    }
+    return connectLocked(false);
+}
+
 bool KbSender::ensureConnected() {
     std::scoped_lock lock(mutex_);
     if (fd_.isValid()) {
@@ -80,7 +98,7 @@ void KbSender::close() {
     fd_.reset();
 }
 
-bool KbSender::connectLocked() {
+bool KbSender::connectLocked(bool reportErrors) {
     sockaddr_un address{};
     address.sun_family    = AF_UNIX;
     address.sun_path[0]   = '\0';
@@ -97,7 +115,9 @@ bool KbSender::connectLocked() {
         return false;
     }
     if (connect(candidate.get(), reinterpret_cast<const sockaddr*>(&address), length) != 0) {
-        LOTUS_ERROR("Failed to connect to socket: " + std::string(std::strerror(errno)));
+        if (reportErrors) {
+            LOTUS_ERROR("Failed to connect to socket: " + std::string(std::strerror(errno)));
+        }
         return false;
     }
     fd_ = std::move(candidate);

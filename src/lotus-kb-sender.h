@@ -50,6 +50,9 @@ class LOTUS_EXPORT KbSender {
     /// @brief Whether the existing socket is writable, without reconnecting or sending a key.
     [[nodiscard]] bool writable() const;
 
+    /// @brief Probe an idle connection without sending keys. Retire a dead socket before reconnecting.
+    [[nodiscard]] bool probe();
+
     /**
      * @brief Opens the socket when it is not open yet.
      * @return True when a usable descriptor is held.
@@ -80,7 +83,7 @@ class LOTUS_EXPORT KbSender {
      * @brief Opens the abstract socket.
      * @return True on success.
      */
-    bool               connectLocked();
+    bool               connectLocked(bool reportErrors = true);
 
     std::string        socketPath_;
     mutable std::mutex mutex_;
