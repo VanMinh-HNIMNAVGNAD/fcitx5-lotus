@@ -10,6 +10,10 @@
 #include <utility>
 
 QVariantMap SettingsBackend::previewTyping(const QString& input, const QString& method) {
+    return previewTypingForApp(input, method, {});
+}
+
+QVariantMap SettingsBackend::previewTypingForApp(const QString& input, const QString& method, const QString& app) {
     if (input.isEmpty()) {
         return {{QStringLiteral("committed"), QString()}, {QStringLiteral("preedit"), QString()}};
     }
@@ -45,6 +49,11 @@ QVariantMap SettingsBackend::previewTyping(const QString& input, const QString& 
             options.outputCharset = static_cast<lotus::Charset>(i);
             break;
         }
+    }
+    options.developerMode =
+        enabled("DeveloperMode", false) && lotus::developerAppMatches(values_.value(QStringLiteral("DeveloperApps")).toString().toStdString(), app.toStdString());
+    if (options.developerMode) {
+        processor.setDeveloperExceptions(lotus::developerExceptions(values_.value(QStringLiteral("DeveloperExceptions")).toString().toStdString()));
     }
     processor.setOptions(options);
     auto table = std::make_shared<lotus::MacroTable>();

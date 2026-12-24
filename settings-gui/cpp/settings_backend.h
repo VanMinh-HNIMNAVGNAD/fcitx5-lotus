@@ -70,6 +70,8 @@ class SettingsBackend : public QObject {
     [[nodiscard]] QVariantList                   keymapPresets() const;
     [[nodiscard]] QVariantList                   bambooActions() const;
 
+    /** @brief Run an isolated preview using the selected application scope. */
+    Q_INVOKABLE QVariantMap                      previewTypingForApp(const QString& input, const QString& method, const QString& app);
     Q_INVOKABLE QVariantMap                      previewTyping(const QString& input, const QString& method);
     Q_INVOKABLE void                             retryConnection();
     Q_INVOKABLE void                             setValue(const QString& key, const QVariant& val);

@@ -1424,6 +1424,9 @@ QStringList SettingsBackend::sectionConfigKeys(const QString& sectionId) const {
     if (sectionId == QLatin1String("backend")) {
         return {QStringLiteral("PreferVirtualKeyboard")};
     }
+    if (sectionId == QLatin1String("developer")) {
+        return {QStringLiteral("DeveloperMode"), QStringLiteral("DeveloperApps"), QStringLiteral("DeveloperExceptions")};
+    }
     if (sectionId == QLatin1String("spelling")) {
         return {QStringLiteral("SpellCheck"), QStringLiteral("AutoNonVnRestore"), QStringLiteral("DdFreeStyle")};
     }
@@ -1473,6 +1476,8 @@ QString SettingsBackend::sectionDisplayTitle(const QString& sectionId) const {
         return translate("Tray Icon");
     if (sectionId == QLatin1String("backend"))
         return translate("Backend");
+    if (sectionId == QLatin1String("developer"))
+        return translate("Developer Mode");
     if (sectionId == QLatin1String("spelling"))
         return translate("Spelling");
     if (sectionId == QLatin1String("tone_punctuation"))

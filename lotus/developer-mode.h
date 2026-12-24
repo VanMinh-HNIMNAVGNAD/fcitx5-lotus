@@ -6,9 +6,18 @@
 #ifndef _LOTUS_DEVELOPER_MODE_H_
 #define _LOTUS_DEVELOPER_MODE_H_
 
+#include "dictionary.h"
+
+#include <memory>
 #include <string_view>
 
 namespace lotus {
+    /** @brief Match an exact application id. A blank list allows all applications. */
+    [[nodiscard]] bool developerAppMatches(std::string_view apps, std::string_view app);
+
+    /** @brief Parse comma-separated words into a case-insensitive exception dictionary. */
+    [[nodiscard]] std::shared_ptr<const Dictionary> developerExceptions(std::string_view words);
+
     /** @brief Strong signals take effect immediately. Weak ones apply only to whole words. */
     enum class DeveloperToken { Text, Identifier, Address };
 

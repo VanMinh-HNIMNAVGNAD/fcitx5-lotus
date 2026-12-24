@@ -51,9 +51,9 @@ int run_developer_mode() {
     type(processor, U"tieengs_");
     processor.reset();
     check("reset forgets literal state", type(processor, U"mas ") == U"má ");
-    auto exceptions = std::make_shared<lotus::Dictionary>();
-    exceptions->loadFromText("mas");
-    processor.setDeveloperExceptions(exceptions);
+    check("exact app scope", lotus::developerAppMatches(" code, terminal ", "code") && !lotus::developerAppMatches("code, terminal", "code-insiders"));
+    check("unknown app", !lotus::developerAppMatches("code, ", "") && lotus::developerAppMatches("", ""));
+    processor.setDeveloperExceptions(lotus::developerExceptions(" test, MAS , "));
     check("whole word exception", type(processor, U"mas tieengs ") == U"mas tiếng ");
     check("case preserved", type(processor, U"Mas ") == U"Mas ");
     auto macros = std::make_shared<lotus::MacroTable>();

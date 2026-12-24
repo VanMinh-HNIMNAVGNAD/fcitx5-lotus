@@ -11,6 +11,43 @@
 #include <array>
 
 namespace lotus {
+    namespace {
+        std::string_view nextItem(std::string_view& list) {
+            const auto comma = list.find(',');
+            const auto item  = list.substr(0, comma);
+            list.remove_prefix(comma == list.npos ? list.size() : comma + 1);
+            const auto first = item.find_first_not_of(" \t\r\n");
+            return first == item.npos ? std::string_view{} : item.substr(first, item.find_last_not_of(" \t\r\n") + 1 - first);
+        }
+    } // namespace
+
+    bool developerAppMatches(std::string_view apps, std::string_view app) {
+        if (apps.find_first_not_of(" \t\r\n") == apps.npos) {
+            return true;
+        }
+        while (!apps.empty()) {
+            if (const auto id = nextItem(apps); !id.empty() && id == app) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    std::shared_ptr<const Dictionary> developerExceptions(std::string_view words) {
+        std::string lines;
+        while (!words.empty()) {
+            if (const auto word = nextItem(words); !word.empty()) {
+                lines.append(word).push_back('\n');
+            }
+        }
+        if (lines.empty()) {
+            return {};
+        }
+        auto exceptions = std::make_shared<Dictionary>();
+        exceptions->loadFromText(lines);
+        return exceptions;
+    }
+
     DeveloperToken developerToken(std::u32string_view keys) {
         if (keys.find_first_of(U"/\\") != keys.npos || keys.starts_with(U"www.") || keys.starts_with(U"http:") || keys.starts_with(U"https:") ||
             keys.starts_with(U"ftp:") || (keys.size() > 1 && keys.find(U'@', 1) != keys.npos)) {
