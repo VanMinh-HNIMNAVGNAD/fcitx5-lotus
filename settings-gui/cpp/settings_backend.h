@@ -10,6 +10,7 @@
 #include "dbus_client.h"
 
 #include <QHash>
+#include <QJsonObject>
 #include <QObject>
 #include <QString>
 #include <QStringList>
@@ -171,6 +172,8 @@ class SettingsBackend : public QObject {
     void                                     populateValuesFromConfig(const QVariantMap& rawValues);
     void                                     loadAppRules(const QVariantList& items);
     void                                     loadMacros(const QVariantList& items);
+    bool                                     captureBackup(const QVariantMap& components, QJsonObject& root);
+    bool                                     restoreBackup(const QJsonObject& obj, const QVariantMap& components);
     bool                                     validBackupConfig(const QVariantMap& config) const;
     void                                     loadDictionary();
     void                                     loadKeymaps(const QVariantList& items);

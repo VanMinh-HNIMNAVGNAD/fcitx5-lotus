@@ -2298,6 +2298,21 @@ bool SettingsBackend::exportBackup(const QString& fileUrl, const QVariantMap& co
         return false;
     }
 
+    QJsonObject root;
+    if (!captureBackup(components, root)) {
+        return false;
+    }
+    const QByteArray jsonBytes = QJsonDocument(root).toJson(QJsonDocument::Indented);
+    if (!writeRawTextAtomic(path, jsonBytes)) {
+        emit toastRequested(translate("Failed to export backup."));
+        return false;
+    }
+
+    emit toastRequested(translate("Backup exported"));
+    return true;
+}
+
+bool SettingsBackend::captureBackup(const QVariantMap& components, QJsonObject& root) {
     const bool wantConfig = components.value(QStringLiteral("config"), false).toBool();
     const bool wantRules  = components.value(QStringLiteral("rules"), false).toBool();
     const bool wantMacros = components.value(QStringLiteral("macros"), false).toBool();
@@ -2315,8 +2330,7 @@ bool SettingsBackend::exportBackup(const QString& fileUrl, const QVariantMap& co
         return false;
     }
 
-    QJsonObject root;
-    QJsonArray  included;
+    QJsonArray included;
 
     if (wantConfig) {
         const LotusDBusClient::ConfigData cfg = dbusClient_.getConfig();
@@ -2366,13 +2380,6 @@ bool SettingsBackend::exportBackup(const QString& fileUrl, const QVariantMap& co
     meta.insert(QStringLiteral("components"), included);
     root.insert(QStringLiteral("meta"), meta);
 
-    const QByteArray jsonBytes = QJsonDocument(root).toJson(QJsonDocument::Indented);
-    if (!writeRawTextAtomic(path, jsonBytes)) {
-        emit toastRequested(translate("Failed to export backup."));
-        return false;
-    }
-
-    emit toastRequested(translate("Backup exported"));
     return true;
 }
 
@@ -2542,7 +2549,10 @@ bool SettingsBackend::importBackup(const QString& fileUrl, const QVariantMap& co
         return false;
     }
 
-    const QJsonObject obj        = doc.object();
+    return restoreBackup(doc.object(), components);
+}
+
+bool SettingsBackend::restoreBackup(const QJsonObject& obj, const QVariantMap& components) {
     const bool        wantConfig = components.value(QStringLiteral("config")).toBool();
     const bool        wantDict   = components.value(QStringLiteral("dictionary")).toBool();
     const auto        config     = obj.value(QStringLiteral("config"));
