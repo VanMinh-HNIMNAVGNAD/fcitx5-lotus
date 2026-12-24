@@ -37,11 +37,11 @@ namespace fcitx {
     }
 
     void DelayStudy::clear() {
-        const auto next = generation_ + 1;
+        const auto next   = generation_ + 1;
         const bool active = enabled_;
-        *this = DelayStudy{};
-        generation_ = next;
-        enabled_ = active;
+        *this             = DelayStudy{};
+        generation_       = next;
+        enabled_          = active;
     }
 
     uint64_t DelayStudy::epoch() const {
@@ -51,11 +51,11 @@ namespace fcitx {
     int DelayStudy::propose(int usedMs, int backspaceMs, int64_t echoGapMs) {
         // Compare a smaller settle window against the actual configured or adaptive
         // delay. Compensate for echo jitter without charging for deliberate pacing.
-        constexpr int stepMs = 2;
-        constexpr int windowMs = 8;
+        constexpr int stepMs      = 2;
+        constexpr int windowMs    = 8;
         constexpr int maxJitterMs = 32;
-        const int base = std::clamp(usedMs, 1, 1000);
-        const auto jitter = std::clamp<int64_t>(std::max<int64_t>(echoGapMs, 0) - std::clamp(backspaceMs, 1, 1000), 0, maxJitterMs);
+        const int     base        = std::clamp(usedMs, 1, 1000);
+        const auto    jitter      = std::clamp<int64_t>(std::max<int64_t>(echoGapMs, 0) - std::clamp(backspaceMs, 1, 1000), 0, maxJitterMs);
         return std::clamp(windowMs + static_cast<int>(jitter), std::max(1, base - stepMs), std::min(1000, base + stepMs));
     }
 
@@ -77,9 +77,8 @@ namespace fcitx {
             return {};
         }
         using std::to_string;
-        return "{\"samples\":" + to_string(samples_) + ",\"postDelayMsTotal\":" + to_string(postTotal_) +
-            ",\"proposedMsTotal\":" + to_string(proposedTotal_) + ",\"echoGapMsTotal\":" + to_string(gapTotal_) +
-            ",\"backspaceIntervalMsTotal\":" + to_string(backspaceTotal_) + ",\"commitIntervalMsTotal\":" + to_string(commitTotal_) +
-            ",\"completionUsTotal\":" + to_string(completionTotal_) + "}";
+        return "{\"samples\":" + to_string(samples_) + ",\"postDelayMsTotal\":" + to_string(postTotal_) + ",\"proposedMsTotal\":" + to_string(proposedTotal_) +
+            ",\"echoGapMsTotal\":" + to_string(gapTotal_) + ",\"backspaceIntervalMsTotal\":" + to_string(backspaceTotal_) +
+            ",\"commitIntervalMsTotal\":" + to_string(commitTotal_) + ",\"completionUsTotal\":" + to_string(completionTotal_) + "}";
     }
 } // namespace fcitx

@@ -11,27 +11,26 @@
 
 int main() {
     using namespace fcitx;
-    AutoSession session;
+    AutoSession          session;
     const AutoSessionKey editor{"editor", "dbus", "display", "wayland-1", ":0"};
     const AutoSessionKey temp{"ctx_1", "dbus", "display", "wayland-1", ":0"};
-    constexpr auto all = static_cast<DeliveryRoutes>(15);
-    const auto decide = [&](DeliveryRoutes connected, std::optional<LotusMode> pin = {}) {
+    constexpr auto       all    = static_cast<DeliveryRoutes>(15);
+    const auto           decide = [&](DeliveryRoutes connected, std::optional<LotusMode> pin = {}) {
         const auto history = session.observe(editor, connected);
-        AutoInput input{};
-        input.capabilities.delivery = connected != 0;
+        AutoInput  input{};
+        input.capabilities.delivery     = connected != 0;
         input.capabilities.panelPreedit = true;
-        input.capabilities.superSmooth = (history.verifiedSuper & connected) != 0;
-        input.manual = pin;
-        input.stable = history.stable;
-        input.deliveryFailed = (connected & ~history.blocked) == 0;
+        input.capabilities.superSmooth  = (history.verifiedSuper & connected) != 0;
+        input.manual                    = pin;
+        input.stable                    = history.stable;
+        input.deliveryFailed            = (connected & ~history.blocked) == 0;
         return chooseAutoMode(input);
     };
     constexpr auto uinput = deliveryBit(DeliveryRoute::Uinput);
     check("start with a verified connection", decide(uinput).mode == LotusMode::Smooth);
     session.success(editor, LotusMode::Smooth, DeliveryRoute::Uinput);
     check("reuse", decide(uinput).reason == "stable");
-    for (const auto member : {&AutoSessionKey::program, &AutoSessionKey::frontend, &AutoSessionKey::display,
-                              &AutoSessionKey::wayland, &AutoSessionKey::x11}) {
+    for (const auto member : {&AutoSessionKey::program, &AutoSessionKey::frontend, &AutoSessionKey::display, &AutoSessionKey::wayland, &AutoSessionKey::x11}) {
         auto other = editor;
         (other.*member) += "-other";
         check("different application, frontend or display", !session.observe(other, uinput).stable);

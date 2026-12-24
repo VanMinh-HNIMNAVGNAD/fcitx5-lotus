@@ -15,12 +15,12 @@
 namespace fcitx {
     /// @brief Timing data for one uninterrupted burst. Contains no keys, text or client identifiers.
     struct LOTUS_EXPORT DelayProbe {
-        uint64_t epoch = 0;
-        int postMs = 0;
-        int backspaceMs = 0;
-        int commitMs = 0;
-        int64_t previousEchoMs = -1;
-        int64_t gapMs = -1;
+        uint64_t epoch          = 0;
+        int      postMs         = 0;
+        int      backspaceMs    = 0;
+        int      commitMs       = 0;
+        int64_t  previousEchoMs = -1;
+        int64_t  gapMs          = -1;
 
         /// @brief Exclude any per-app timing override from the study.
         void configure(const LotusAppRuleSetting& rule, int postDelay, int backspaceInterval, int commitInterval);
@@ -51,14 +51,14 @@ namespace fcitx {
         [[nodiscard]] std::string json() const;
 
       private:
-        bool enabled_ = false;
-        uint64_t generation_ = 1;
-        uint64_t samples_ = 0;
-        uint64_t postTotal_ = 0;
-        uint64_t proposedTotal_ = 0;
-        uint64_t gapTotal_ = 0;
-        uint64_t backspaceTotal_ = 0;
-        uint64_t commitTotal_ = 0;
+        bool     enabled_         = false;
+        uint64_t generation_      = 1;
+        uint64_t samples_         = 0;
+        uint64_t postTotal_       = 0;
+        uint64_t proposedTotal_   = 0;
+        uint64_t gapTotal_        = 0;
+        uint64_t backspaceTotal_  = 0;
+        uint64_t commitTotal_     = 0;
         uint64_t completionTotal_ = 0;
     };
 } // namespace fcitx

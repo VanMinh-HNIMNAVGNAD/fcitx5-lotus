@@ -15,14 +15,14 @@
 
 namespace {
     constexpr size_t kSamples = 1000;
-    using Clock = std::chrono::steady_clock;
+    using Clock               = std::chrono::steady_clock;
 
     bool measure(fcitx::LotusEngine& engine, const fcitx::InputMethodEntry& entry, TestInputContext& context, KbSocketListener& peer, bool smooth, bool study, int run) {
         std::array<int64_t, kSamples> elapsed{};
         for (auto& latency : elapsed) {
             std::u32string text;
-            auto seen = context.commits().size();
-            const auto readText = [&] {
+            auto           seen     = context.commits().size();
+            const auto     readText = [&] {
                 while (seen < context.commits().size()) {
                     text += lotus::utf8::decode(context.commits()[seen++]);
                 }
@@ -33,7 +33,7 @@ namespace {
                 }
                 text += static_cast<char32_t>(key);
             }
-            KbMsg msg{};
+            KbMsg      msg{};
             const auto start = Clock::now();
             if (!sendKey(engine, entry, context, FcitxKey_f, true) || !peer.receiveBackspace(msg, "one replacement")) {
                 return false;
@@ -58,8 +58,8 @@ namespace {
             }
         }
         std::ranges::sort(elapsed);
-        std::printf("synthetic-uinput mode=%s study=%d run=%d n=%zu median_ns=%lld p95_ns=%lld mismatches=0\n", smooth ? "Smooth" : "SuperSmooth", static_cast<int>(study), run, elapsed.size(),
-                    static_cast<long long>(elapsed[kSamples / 2 - 1]), static_cast<long long>(elapsed[95 * kSamples / 100 - 1]));
+        std::printf("synthetic-uinput mode=%s study=%d run=%d n=%zu median_ns=%lld p95_ns=%lld mismatches=0\n", smooth ? "Smooth" : "SuperSmooth", static_cast<int>(study), run,
+                    elapsed.size(), static_cast<long long>(elapsed[kSamples / 2 - 1]), static_cast<long long>(elapsed[95 * kSamples / 100 - 1]));
         return true;
     }
 } // namespace
@@ -70,8 +70,8 @@ int main() {
     if (!listener.valid()) {
         return 1;
     }
-    TestInstance fixture;
-    fcitx::LotusEngine engine(&fixture.instance);
+    TestInstance            fixture;
+    fcitx::LotusEngine      engine(&fixture.instance);
     fcitx::InputMethodEntry entry("lotus", "Lotus", "vi", "lotus");
     for (bool study : {false, true}) {
         for (bool smooth : {false, true}) {

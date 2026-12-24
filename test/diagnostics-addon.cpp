@@ -10,9 +10,9 @@
 
 int main() {
     configureTestPaths("fcitx5-lotus-diagnostics-addon");
-    TestInstance fixture;
+    TestInstance       fixture;
     fcitx::LotusEngine engine(&fixture.instance);
-    KbSocketListener listener;
+    KbSocketListener   listener;
     if (!listener.valid()) {
         return 1;
     }
@@ -22,10 +22,10 @@ int main() {
     config.setValueByPath("PreferVirtualKeyboard", "False");
     engine.setConfig(config);
     fcitx::InputMethodEntry entry("lotus", "Lotus", "vi", "lotus");
-    TestInputContext context(&fixture.instance, "synthetic-private-app");
+    TestInputContext        context(&fixture.instance, "synthetic-private-app");
     gainFocus(engine, entry, context);
     auto& stats = engine.diagnostics();
-    auto empty = stats.json();
+    auto  empty = stats.json();
     if (!sendKey(engine, entry, context, FcitxKey_a, false) || !sendKey(engine, entry, context, FcitxKey_s, true)) {
         return 1;
     }

@@ -62,9 +62,9 @@ namespace fcitx {
       private:
         struct Histogram {
             std::map<uint64_t, uint64_t> buckets;
-            uint64_t count = 0;
-            void add(uint64_t elapsedUs);
-            [[nodiscard]] std::string percentile(uint64_t percent) const;
+            uint64_t                     count = 0;
+            void                         add(uint64_t elapsedUs);
+            [[nodiscard]] std::string    percentile(uint64_t percent) const;
         };
 
         struct RouteStats {
@@ -76,20 +76,20 @@ namespace fcitx {
             uint64_t  cancelled = 0;
         };
 
-        DelayStudy study_;
-        uint64_t generation_   = 1;
-        uint64_t replacements_ = 0;
-        uint64_t completed_    = 0;
-        uint64_t sentOnly_     = 0;
-        uint64_t timeouts_     = 0;
-        uint64_t uncertain_    = 0;
-        uint64_t rejected_     = 0;
-        uint64_t cancelled_    = 0;
-        uint64_t switches_     = 0;
-        uint64_t droppedKeys_  = 0;
-        uint64_t overflows_    = 0;
-        size_t   queuePeak_    = 0;
-        DeliveryRoute lastRoute_ = DeliveryRoute::None;
+        DelayStudy                          study_;
+        uint64_t                            generation_   = 1;
+        uint64_t                            replacements_ = 0;
+        uint64_t                            completed_    = 0;
+        uint64_t                            sentOnly_     = 0;
+        uint64_t                            timeouts_     = 0;
+        uint64_t                            uncertain_    = 0;
+        uint64_t                            rejected_     = 0;
+        uint64_t                            cancelled_    = 0;
+        uint64_t                            switches_     = 0;
+        uint64_t                            droppedKeys_  = 0;
+        uint64_t                            overflows_    = 0;
+        size_t                              queuePeak_    = 0;
+        DeliveryRoute                       lastRoute_    = DeliveryRoute::None;
         std::map<DeliveryRoute, RouteStats> routes_;
     };
 } // namespace fcitx

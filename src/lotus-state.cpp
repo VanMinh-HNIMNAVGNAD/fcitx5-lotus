@@ -124,7 +124,8 @@ namespace fcitx {
     }
 
     bool LotusState::ahUsable() const {
-        return routeAllowed(DeliveryRoute::AppHook) && *engine_.config().preferVirtualKeyboard && supportsAppHook(getFrontendName(&ic_)) && engine_.appHook().ready(engine_.appHookPid());
+        return routeAllowed(DeliveryRoute::AppHook) && *engine_.config().preferVirtualKeyboard && supportsAppHook(getFrontendName(&ic_)) &&
+            engine_.appHook().ready(engine_.appHookPid());
     }
 
     bool LotusState::injectionUsable() const {
@@ -150,13 +151,11 @@ namespace fcitx {
     }
 
     bool LotusState::busyForModeChange() const {
-        return replacementDeadlineMs_ != 0 || deferredCommitPending_ || !bufferedKeys_.empty() || !oldPreBuffer_.empty() ||
-            (lotusEngine_ && !lotusEngine_->preedit().empty());
+        return replacementDeadlineMs_ != 0 || deferredCommitPending_ || !bufferedKeys_.empty() || !oldPreBuffer_.empty() || (lotusEngine_ && !lotusEngine_->preedit().empty());
     }
 
     void LotusState::measureRoute(DeliveryRoute route) {
-        if (autoKey_ && *engine_.config().autoMode && *engine_.config().rememberAutoMode && measurement_.route != DeliveryRoute::None &&
-            measurement_.route != route) {
+        if (autoKey_ && *engine_.config().autoMode && *engine_.config().rememberAutoMode && measurement_.route != DeliveryRoute::None && measurement_.route != route) {
             // An alternative is attempted only when the previous route rejected the entire burst.
             engine_.autoSession().failure(*autoKey_, measurement_.route);
         }
@@ -164,8 +163,8 @@ namespace fcitx {
     }
 
     void LotusState::finishMeasurement(DeliveryOutcome outcome) {
-        if (autoKey_ && *engine_.config().autoMode && *engine_.config().rememberAutoMode && measurement_.generation != 0 &&
-            outcome != DeliveryOutcome::Cancelled && canDeliverReplacement()) {
+        if (autoKey_ && *engine_.config().autoMode && *engine_.config().rememberAutoMode && measurement_.generation != 0 && outcome != DeliveryOutcome::Cancelled &&
+            canDeliverReplacement()) {
             if (outcome == DeliveryOutcome::Acknowledged) {
                 engine_.autoSession().success(*autoKey_, currentMode(), measurement_.route);
             } else if (outcome != DeliveryOutcome::SentOnly) {
@@ -208,8 +207,8 @@ namespace fcitx {
             return;
         }
         const auto delay = static_cast<uint64_t>(std::max<int64_t>(0, deadlineMs - nowMs()));
-        replacementTimer_ = engine_.instance()->eventLoop().addTimeEvent(
-            CLOCK_MONOTONIC, now(CLOCK_MONOTONIC) + delay * 1000, 0, [this, token = replacementToken_](EventSourceTime*, uint64_t) {
+        replacementTimer_ =
+            engine_.instance()->eventLoop().addTimeEvent(CLOCK_MONOTONIC, now(CLOCK_MONOTONIC) + delay * 1000, 0, [this, token = replacementToken_](EventSourceTime*, uint64_t) {
                 if (token == replacementToken_) {
                     finishOverdueReplacement();
                 }
@@ -283,7 +282,7 @@ namespace fcitx {
             setReplacementDeadline(nowMs() + 5000);
             return;
         }
-        const auto remaining   = static_cast<int64_t>(expectedBackspaces_ - std::min(expectedBackspaces_, currentBackspaceCount_));
+        const auto remaining = static_cast<int64_t>(expectedBackspaces_ - std::min(expectedBackspaces_, currentBackspaceCount_));
         setReplacementDeadline(nowMs() + (remaining * static_cast<int64_t>(burstIntervalMs_)) + replacementEchoGrace_);
     }
 
@@ -592,10 +591,10 @@ namespace fcitx {
         }
         // A missing Pause after all real backspaces is different from a
         // partial burst. Never count the virtual keyboard trigger as a deletion.
-        const size_t triggerCount = injectionBackend_ != InjectionBackend::None && expectedBackspaces_ > 0 ? 1 : 0;
-        const size_t count        = expectedBackspaces_ - triggerCount;
+        const size_t           triggerCount = injectionBackend_ != InjectionBackend::None && expectedBackspaces_ > 0 ? 1 : 0;
+        const size_t           count        = expectedBackspaces_ - triggerCount;
         const DeletionProgress progress{.expected = count, .echoed = std::min(currentBackspaceCount_, count), .anchor = anchorSent_};
-        const bool unknownHook = appHookPending_ && result == DeliveryResult::Uncertain;
+        const bool             unknownHook = appHookPending_ && result == DeliveryResult::Uncertain;
         if (!unknownHook) {
             appendCommit(recoverDeletion(progress, pendingRemovedText_, pendingCommitString_, pendingTrigger_));
         }
@@ -796,7 +795,7 @@ namespace fcitx {
         const int    commitMs = clampDelay(appRuleSetting_.commitInterval > 0 ? appRuleSetting_.commitInterval : *engine_.config().defaultCommitInterval);
         const auto   interval =
             static_cast<uint32_t>(clampDelay(appRuleSetting_.backspaceInterval > 0 ? appRuleSetting_.backspaceInterval : *engine_.config().defaultBackspaceInterval));
-        const auto        postDelay = static_cast<uint32_t>(clampDelay(appRuleSetting_.postDelay > 0 ? appRuleSetting_.postDelay : *engine_.config().defaultPostDelay));
+        const auto postDelay = static_cast<uint32_t>(clampDelay(appRuleSetting_.postDelay > 0 ? appRuleSetting_.postDelay : *engine_.config().defaultPostDelay));
 
         if (measurement_.delay.epoch != 0) {
             measurement_.delay.configure(appRuleSetting_, static_cast<int>(postDelay), static_cast<int>(interval), commitMs);
@@ -821,8 +820,8 @@ namespace fcitx {
             measureRoute(DeliveryRoute::AppHook);
             // AppHook does not use the configured per-key interval.
             measurement_.delay.epoch = 0;
-            pendingTrigger_     = trigger;
-            pendingRemovedText_ = diffPart.deletedPart;
+            pendingTrigger_          = trigger;
+            pendingRemovedText_      = diffPart.deletedPart;
             using lotus::apphook::KeyOperation;
             std::vector<KeyOperation> keys;
             if (burstCount > 0) {
@@ -856,7 +855,7 @@ namespace fcitx {
             appHookPending_          = true;
             g_isDeleting.store(true, std::memory_order_release);
             setReplacementDeadline(nowMs() + 5000);
-            replacementEchoGrace_  = 5000; // AppHook bursts are not paced by the uinput interval.
+            replacementEchoGrace_ = 5000; // AppHook bursts are not paced by the uinput interval.
             if (engine_.appHook().emit(hookPid, std::move(keys), requestId, preDelay, postDelay,
                                        [engine, icRef, token, hookPid, requestId, echoFrontend, deletedText = std::u32string(diffPart.deletedPart),
                                         addedText = std::u32string(diffPart.addedPart)](int result) {
@@ -888,7 +887,7 @@ namespace fcitx {
                                                    // No keys were applied: discard the AppHook burst state before
                                                    // retrying the existing display-server backend selection.
                                                    state->pendingCommitString_.clear();
-                                                   state->appHookPending_        = false;
+                                                   state->appHookPending_ = false;
                                                    state->setReplacementDeadline(0);
                                                    g_isDeleting.store(false, std::memory_order_release);
                                                    state->performReplacement({.deletedPart = deletedText, .addedPart = addedText}, state->pendingTrigger_, false);
@@ -985,8 +984,8 @@ namespace fcitx {
         const int64_t injectMs   = static_cast<int64_t>(expectedBackspaces_) * static_cast<int64_t>(interval);
         const int64_t ackSlackMs = dbusEchoPipeline ? static_cast<int64_t>(kDbusAckTimeoutUsec / 1000) : 0;
         setReplacementDeadline(nowMs() + static_cast<int64_t>(preDelay) + injectMs + static_cast<int64_t>(postDelay) + kReplacementAckSlackMs + ackSlackMs);
-        replacementEchoGrace_    = static_cast<int64_t>(interval) + static_cast<int64_t>(postDelay) + kReplacementAckSlackMs;
-        burstIntervalMs_         = interval;
+        replacementEchoGrace_ = static_cast<int64_t>(interval) + static_cast<int64_t>(postDelay) + kReplacementAckSlackMs;
+        burstIntervalMs_      = interval;
         LOTUS_DEBUG("Waiting for replacement echoes: " << replacementProgress() << " pre_delay_ms=" << preDelay << " interval_ms=" << interval << " post_delay_ms=" << postDelay);
 
         if (injectionBackend_ != InjectionBackend::None) {
@@ -2135,7 +2134,7 @@ namespace fcitx {
     }
 
     void LotusState::bufferKey(KeyEntry entry, std::string_view phase) {
-        entry.receivedUs = keyReceivedUs_;
+        entry.receivedUs  = keyReceivedUs_;
         const bool queued = bufferedKeys_.push(entry);
         engine_.diagnostics().queue(bufferedKeys_.size(), queued);
         if (!queued) {
@@ -2146,10 +2145,10 @@ namespace fcitx {
 
     void LotusState::replayBufferedKeys() {
         const auto originalTime = keyReceivedUs_;
-        size_t dequeued = 0;
+        size_t     dequeued     = 0;
         while (!bufferedKeys_.empty()) {
             const KeyEntry entry = bufferedKeys_.pop();
-            keyReceivedUs_ = entry.receivedUs;
+            keyReceivedUs_       = entry.receivedUs;
             ++dequeued;
             auto           sym = static_cast<KeySym>(entry.sym);
             KeyStates      state(entry.state);

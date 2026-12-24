@@ -19,14 +19,14 @@ int main() {
             return 1;
         }
     }
-    TestInstance fixture;
+    TestInstance       fixture;
     fcitx::LotusEngine engine(&fixture.instance);
-    fcitx::RawConfig config;
+    fcitx::RawConfig   config;
     config.setValueByPath("Mode", "Surrounding Text");
     engine.setConfig(config);
     fcitx::InputMethodEntry entry("lotus", "Lotus", "vi", "lotus");
-    TestInputContext first(&fixture.instance, "editor");
-    TestInputContext second(&fixture.instance, "pinned");
+    TestInputContext        first(&fixture.instance, "editor");
+    TestInputContext        second(&fixture.instance, "pinned");
     first.setCapabilityFlags(fcitx::CapabilityFlag::Preedit);
     second.setCapabilityFlags(fcitx::CapabilityFlag::Preedit);
     gainFocus(engine, entry, first);

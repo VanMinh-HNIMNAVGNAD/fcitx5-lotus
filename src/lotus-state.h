@@ -183,7 +183,7 @@ namespace fcitx {
         bool                                  autoForward_        = false;
         bool                                  modeRefreshPending_ = false;
         DeliverySample                        measurement_;
-        uint64_t                              keyReceivedUs_ = 0;
+        uint64_t                              keyReceivedUs_  = 0;
         char32_t                              pendingTrigger_ = 0;
         bool                                  anchorSent_     = false;
         std::unique_ptr<EventSourceTime>      replacementTimer_;

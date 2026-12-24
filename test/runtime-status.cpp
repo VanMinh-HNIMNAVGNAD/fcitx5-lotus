@@ -25,8 +25,8 @@ namespace {
 
     std::map<std::string, std::string> decode(DBusMessage* message) {
         std::map<std::string, std::string> result;
-        DBusMessageIter root{};
-        DBusMessageIter array{};
+        DBusMessageIter                    root{};
+        DBusMessageIter                    array{};
         if (!check("status signature", message && dbus_message_has_signature(message, "a{sv}") && dbus_message_iter_init(message, &root))) {
             return result;
         }
@@ -34,12 +34,12 @@ namespace {
         while (dbus_message_iter_get_arg_type(&array) == DBUS_TYPE_DICT_ENTRY) {
             DBusMessageIter entry{};
             DBusMessageIter value{};
-            const char* key = nullptr;
+            const char*     key = nullptr;
             dbus_message_iter_recurse(&array, &entry);
             dbus_message_iter_get_basic(&entry, &key);
             dbus_message_iter_next(&entry);
             dbus_message_iter_recurse(&entry, &value);
-            const auto type = dbus_message_iter_get_arg_type(&value);
+            const auto     type = dbus_message_iter_get_arg_type(&value);
             DBusBasicValue data{};
             dbus_message_iter_get_basic(&value, &data);
             switch (type) {
@@ -58,10 +58,11 @@ namespace {
 int main() {
     LotusRuntime service;
     check("offline provider", dbus_message_is_error(call(service, "GetStatus").get(), DBUS_ERROR_UNKNOWN_METHOD));
-    fcitx::RuntimeStatus status{.selectedMode = fcitx::LotusMode::SuperSmooth, .activeMode = fcitx::LotusMode::Preedit, .backend = fcitx::DeliveryRoute::Uinput, .reason = "unavailable"};
+    fcitx::RuntimeStatus status{
+        .selectedMode = fcitx::LotusMode::SuperSmooth, .activeMode = fcitx::LotusMode::Preedit, .backend = fcitx::DeliveryRoute::Uinput, .reason = "unavailable"};
     service.status = [&status] { return status; };
-    const std::map<std::string, std::string> expected{{"version", "u1"}, {"selectedMode", "i3"}, {"activeMode", "i5"}, {"backend", "suinput"},
-                                                       {"uinputAvailable", "b0"}, {"autoMode", "b0"}, {"reason", "sunavailable"}};
+    const std::map<std::string, std::string> expected{{"version", "u1"},         {"selectedMode", "i3"}, {"activeMode", "i5"},      {"backend", "suinput"},
+                                                      {"uinputAvailable", "b0"}, {"autoMode", "b0"},     {"reason", "sunavailable"}};
     check("complete status with explicit false", decode(call(service, "GetStatus").get()) == expected);
     status.uinputAvailable = true;
     status.reason.clear();
@@ -74,11 +75,11 @@ int main() {
     stats.drop(3);
     service.readDiagnostics  = [&stats] { return stats.json(); };
     service.clearDiagnostics = [&stats] { stats.clear(); };
-    const auto report = call(service, "GetDiagnostics");
-    const char* json = nullptr;
+    const auto  report       = call(service, "GetDiagnostics");
+    const char* json         = nullptr;
     check("preview as JSON", dbus_message_get_args(report.get(), nullptr, DBUS_TYPE_STRING, &json, DBUS_TYPE_INVALID) && stats.json() == json);
-    const auto cleared = call(service, "ClearDiagnostics");
-    dbus_bool_t ok = FALSE;
+    const auto  cleared = call(service, "ClearDiagnostics");
+    dbus_bool_t ok      = FALSE;
     check("clear returns true", dbus_message_get_args(cleared.get(), nullptr, DBUS_TYPE_BOOLEAN, &ok, DBUS_TYPE_INVALID) && ok);
     check("fresh snapshot", stats.json() == fcitx::DeliveryDiagnostics{}.json());
     return checkExitCode("Lotus runtime v1: status, diagnostics and errors passed");

@@ -286,16 +286,20 @@ namespace fcitx {
     void LotusEngine::startStatusService() {
         runtime_.readDiagnostics  = [this] { return diagnostics_.json(); };
         runtime_.clearDiagnostics = [this] { diagnostics_.clear(); };
-        runtime_.status = [this] {
-            auto* ic = activeContext_.get();
-            const bool focused = ic && ic->hasFocus() && !ic->capabilityFlags().testAny(CapabilityFlag::Password);
-            const auto selected = focused ? getAppRule(activeProgram_) : config_.mode.value();
-            const bool available = kbSender_.writable();
-            const auto* state = focused ? stateFor(ic) : nullptr;
-            const bool unavailable = isUinputMode(selected) && !available && (!state || !state->injectionUsable());
-            const auto reason = *config_.autoMode && state ? state->autoReason_ : std::string_view(unavailable ? "unavailable" : "");
-            return RuntimeStatus{.selectedMode = selected, .activeMode = currentMode(), .backend = lastRoute_, .uinputAvailable = available,
-                                 .autoMode = *config_.autoMode, .reason = std::string(reason)};
+        runtime_.status           = [this] {
+            auto*       ic          = activeContext_.get();
+            const bool  focused     = ic && ic->hasFocus() && !ic->capabilityFlags().testAny(CapabilityFlag::Password);
+            const auto  selected    = focused ? getAppRule(activeProgram_) : config_.mode.value();
+            const bool  available   = kbSender_.writable();
+            const auto* state       = focused ? stateFor(ic) : nullptr;
+            const bool  unavailable = isUinputMode(selected) && !available && (!state || !state->injectionUsable());
+            const auto  reason      = *config_.autoMode && state ? state->autoReason_ : std::string_view(unavailable ? "unavailable" : "");
+            return RuntimeStatus{.selectedMode    = selected,
+                                           .activeMode      = currentMode(),
+                                           .backend         = lastRoute_,
+                                           .uinputAvailable = available,
+                                           .autoMode        = *config_.autoMode,
+                                           .reason          = std::string(reason)};
         };
         const auto reconnect = [this] {
             runtimeRetry_ = instance_.eventLoop().addTimeEvent(CLOCK_MONOTONIC, now(CLOCK_MONOTONIC) + 5000000, 0, [this](EventSourceTime*, uint64_t) {
@@ -428,7 +432,7 @@ namespace fcitx {
         } else if (path == "app_rules") {
             appRulesTables_.load(config, true);
             {
-                std::scoped_lock lock(appRulesMutex_);
+                std::scoped_lock                lock(appRulesMutex_);
                 std::unordered_set<std::string> configured;
                 for (const auto& rule : *appRulesTables_.rules) {
                     configured.insert(*rule.app);
@@ -472,7 +476,7 @@ namespace fcitx {
             state.blockedRoutes_ = 0;
             return getAppRule(program);
         }
-        auto& ic = state.ic_;
+        auto&     ic = state.ic_;
         AutoInput input{};
         input.password = ic.capabilityFlags().testAny(CapabilityFlag::Password);
         input.current  = currentMode();
@@ -484,19 +488,18 @@ namespace fcitx {
             }
         }
         if (!input.password && !input.busy) {
-            auto& caps = input.capabilities;
-            caps.clientPreedit = ic.capabilityFlags().test(CapabilityFlag::Preedit);
-            caps.editable      = ic.capabilityFlags().test(CapabilityFlag::SurroundingText);
-            caps.surrounding   = caps.editable && ic.surroundingText().isValid();
-            caps.panelPreedit  = !instance_.userInterfaceManager().currentUI().empty();
+            auto& caps           = input.capabilities;
+            caps.clientPreedit   = ic.capabilityFlags().test(CapabilityFlag::Preedit);
+            caps.editable        = ic.capabilityFlags().test(CapabilityFlag::SurroundingText);
+            caps.surrounding     = caps.editable && ic.surroundingText().isValid();
+            caps.panelPreedit    = !instance_.userInterfaceManager().currentUI().empty();
             state.blockedRoutes_ = 0;
             state.autoKey_.reset();
             if (*config_.rememberAutoMode) {
                 state.autoKey_ = AutoSessionKey{program, getFrontendName(&ic), ic.display(), getEnv("WAYLAND_DISPLAY"), getEnv("DISPLAY")};
-                input.stable = autoSession_.observe(*state.autoKey_).stable;
+                input.stable   = autoSession_.observe(*state.autoKey_).stable;
             }
-            const bool needsDelivery = input.manual ? isUinputMode(*input.manual)
-                                                    : ((!caps.clientPreedit && !caps.surrounding) || (input.stable && isUinputMode(*input.stable)));
+            const bool needsDelivery = input.manual ? isUinputMode(*input.manual) : ((!caps.clientPreedit && !caps.surrounding) || (input.stable && isUinputMode(*input.stable)));
             if (needsDelivery && state.autoKey_) {
                 DeliveryRoutes connected = 0;
                 if (state.ahUsable()) {
@@ -511,12 +514,12 @@ namespace fcitx {
                 if (kbSender_.probe()) {
                     connected |= deliveryBit(DeliveryRoute::Uinput);
                 }
-                const auto history = autoSession_.observe(*state.autoKey_, connected);
+                const auto history   = autoSession_.observe(*state.autoKey_, connected);
                 state.blockedRoutes_ = input.manual ? 0 : history.blocked;
-                const auto eligible = static_cast<DeliveryRoutes>(connected & ~state.blockedRoutes_);
-                caps.delivery = connected != 0;
+                const auto eligible  = static_cast<DeliveryRoutes>(connected & ~state.blockedRoutes_);
+                caps.delivery        = connected != 0;
                 // A fallback must not send a SuperSmooth burst via an untested route.
-                caps.superSmooth = eligible != 0 && (eligible & ~history.verifiedSuper) == 0;
+                caps.superSmooth     = eligible != 0 && (eligible & ~history.verifiedSuper) == 0;
                 input.deliveryFailed = eligible == 0;
             } else if (needsDelivery) {
                 caps.delivery = state.injectionUsable() || kbSender_.probe();
@@ -553,15 +556,15 @@ namespace fcitx {
         std::string appName = programNameFor(ic);
         // Retain the interrupted owner only across a same-field bounce.
         // A real handoff must cancel its burst before the next context starts.
-        auto* previous = activeContext_.get();
+        auto*      previous   = activeContext_.get();
         const bool sameTarget = previous == ic && activeProgram_ == appName;
         if (previous != nullptr && !sameTarget) {
             if (auto* old = stateFor(previous); old && (old->replacementDeadlineMs_ != 0 || previous == ic)) {
                 old->discardForAppChange();
             }
         }
-        activeContext_      = ic->watch();
-        activeProgram_      = appName;
+        activeContext_ = ic->watch();
+        activeProgram_ = appName;
         LOTUS_INFO("App name: " + appName);
         LOTUS_INFO("Frontend: " + getFrontendName(ic));
 
@@ -585,10 +588,10 @@ namespace fcitx {
 
         state->isLibreoffice_ = (appName == "soffice");
 
-        const bool uinputMode         = isUinputMode(targetMode);
-        const bool uinputAvailable    = uinputMode && uinputServerAvailable();
-        const bool recentKey          = state->hadRecentKey(kNoUinputClickKeyWindowMs);
-        const bool focusBounce        = sameTarget && uinputMode && recentKey && state->lastDeactivateTime_ > 0 && nowMs() - state->lastDeactivateTime_ < 100;
+        const bool uinputMode      = isUinputMode(targetMode);
+        const bool uinputAvailable = uinputMode && uinputServerAvailable();
+        const bool recentKey       = state->hadRecentKey(kNoUinputClickKeyWindowMs);
+        const bool focusBounce     = sameTarget && uinputMode && recentKey && state->lastDeactivateTime_ > 0 && nowMs() - state->lastDeactivateTime_ < 100;
         if (state->replacementDeadlineMs_ != 0) {
             if (!sameTarget || (state->deletionInterruptedAt_ != 0 && !focusBounce) || ic->capabilityFlags().testAny(CapabilityFlag::Password)) {
                 state->discardForAppChange();
@@ -775,7 +778,7 @@ namespace fcitx {
 
     void LotusEngine::keyEvent(const InputMethodEntry& /*entry*/, KeyEvent& keyEvent) {
         const auto receivedUs = now(CLOCK_MONOTONIC);
-        auto* ic = keyEvent.inputContext();
+        auto*      ic         = keyEvent.inputContext();
         if (ic == nullptr) {
             return;
         }
@@ -930,14 +933,14 @@ namespace fcitx {
 
     void LotusEngine::deactivate(const InputMethodEntry& /*entry*/, InputContextEvent& event) {
         LOTUS_INFO("DEACTIVATE START");
-        auto* ic = event.inputContext();
+        auto*      ic         = event.inputContext();
         auto*      state      = ic->propertyFor(&factory_);
         const bool uinputMode = isUinputMode(currentMode());
 
         if (state->replacementDeadlineMs_ != 0) {
-            state->lastDeactivateTime_    = nowMs();
+            state->lastDeactivateTime_      = nowMs();
             state->measurement_.delay.epoch = 0;
-            state->deletionInterruptedAt_ = state->lastDeactivateTime_;
+            state->deletionInterruptedAt_   = state->lastDeactivateTime_;
             LOTUS_INFO("Replacement interrupted by focus out: " << state->replacementProgress());
             return;
         }
@@ -1037,7 +1040,7 @@ namespace fcitx {
                     continue;
                 auto delimiterPos = line.find('=');
                 if (delimiterPos != std::string::npos) {
-                    std::string              app   = line.substr(0, delimiterPos);
+                    std::string app = line.substr(0, delimiterPos);
                     if (app.starts_with("ctx_")) {
                         continue;
                     }
@@ -1209,8 +1212,7 @@ namespace fcitx {
                 }
 
                 cleanup(ic);
-                const auto selected = *config_.autoMode && mode != LotusMode::Emoji
-                    ? resolveMode(*ic->propertyFor(&factory_), currentConfigureApp_, false) : mode;
+                const auto selected = *config_.autoMode && mode != LotusMode::Emoji ? resolveMode(*ic->propertyFor(&factory_), currentConfigureApp_, false) : mode;
                 setMode(selected, ic);
                 if (mode == LotusMode::Emoji) {
                     auto* state = ic->propertyFor(&factory_);

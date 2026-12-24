@@ -17,7 +17,7 @@ namespace fcitx {
         }
         // A reconnect on one route is not evidence that another route recovered.
         const auto changed = static_cast<DeliveryRoutes>(*connected ^ entry.connected);
-        entry.connected = *connected;
+        entry.connected    = *connected;
         entry.failed &= ~changed;
         entry.history.blocked &= ~changed;
         entry.history.verifiedSuper &= ~changed;
@@ -29,8 +29,8 @@ namespace fcitx {
         if (it == entries_.end() || mode == LotusMode::Off || mode == LotusMode::Emoji) {
             return;
         }
-        auto& entry = it->second;
-        const auto bit = deliveryBit(route);
+        auto&      entry = it->second;
+        const auto bit   = deliveryBit(route);
         if ((mode == LotusMode::Smooth || mode == LotusMode::SuperSmooth) && (entry.connected & bit) == 0) {
             return;
         }
@@ -43,7 +43,7 @@ namespace fcitx {
     }
 
     void AutoSession::failure(const AutoSessionKey& key, DeliveryRoute route) {
-        const auto it = entries_.find(key);
+        const auto it  = entries_.find(key);
         const auto bit = deliveryBit(route);
         if (it == entries_.end() || (it->second.connected & bit) == 0) {
             return;

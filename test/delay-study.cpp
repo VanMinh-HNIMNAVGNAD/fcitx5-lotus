@@ -13,7 +13,7 @@
 int main() {
     using namespace fcitx;
     DeliveryDiagnostics stats;
-    const auto start = [&stats](LotusAppRuleSetting rule = {}) {
+    const auto          start = [&stats](LotusAppRuleSetting rule = {}) {
         auto sample = stats.begin(100);
         stats.route(sample, DeliveryRoute::Uinput);
         sample.delay.configure(rule, 10, 5, 20);
@@ -24,7 +24,7 @@ int main() {
     };
     const auto report = [&stats] {
         const auto json = stats.json();
-        const auto at = json.find("\"postDelayStudy\":");
+        const auto at   = json.find("\"postDelayStudy\":");
         return at == std::string::npos ? std::string{} : json.substr(at);
     };
     auto pending = start();
@@ -33,8 +33,7 @@ int main() {
     const auto empty = report();
     stats.finish(pending, DeliveryOutcome::Acknowledged, 200);
     check("old sample excluded", report() == empty);
-    for (const auto outcome : {DeliveryOutcome::Cancelled, DeliveryOutcome::Uncertain, DeliveryOutcome::TimedOut,
-                               DeliveryOutcome::SentOnly, DeliveryOutcome::Rejected}) {
+    for (const auto outcome : {DeliveryOutcome::Cancelled, DeliveryOutcome::Uncertain, DeliveryOutcome::TimedOut, DeliveryOutcome::SentOnly, DeliveryOutcome::Rejected}) {
         pending = start();
         stats.finish(pending, outcome, 200);
         check("missing confirmation", report() == empty);
@@ -48,7 +47,7 @@ int main() {
     stats.route(pending, DeliveryRoute::Wayland);
     stats.finish(pending, DeliveryOutcome::Acknowledged, 200);
     check("route change excluded", report() == empty);
-    pending = start();
+    pending             = start();
     pending.delay.epoch = 0;
     stats.finish(pending, DeliveryOutcome::Acknowledged, 200);
     check("focus bounce excluded", report() == empty);
@@ -66,8 +65,10 @@ int main() {
         stats.finish(pending, DeliveryOutcome::Acknowledged, 35100);
         stats.finish(pending, DeliveryOutcome::Acknowledged, 99999);
     }
-    check("compare actual and proposed, separate both intervals",
-          report() == R"("postDelayStudy":{"samples":3000,"postDelayMsTotal":30000,"proposedMsTotal":27000,"echoGapMsTotal":18000,"backspaceIntervalMsTotal":15000,"commitIntervalMsTotal":60000,"completionUsTotal":105000000}})");
+    check(
+        "compare actual and proposed, separate both intervals",
+        report() ==
+            R"("postDelayStudy":{"samples":3000,"postDelayMsTotal":30000,"proposedMsTotal":27000,"echoGapMsTotal":18000,"backspaceIntervalMsTotal":15000,"commitIntervalMsTotal":60000,"completionUsTotal":105000000}})");
     pending = start();
     stats.clear();
     stats.finish(pending, DeliveryOutcome::Acknowledged, 50000);

@@ -108,11 +108,10 @@ namespace fcitx {
 
     std::string DeliveryDiagnostics::json() const {
         using std::to_string;
-        std::string result = "{\"version\":1,\"replacements\":" + to_string(replacements_) + ",\"completed\":" + to_string(completed_) +
-            ",\"sentOnly\":" + to_string(sentOnly_) + ",\"timeouts\":" + to_string(timeouts_) + ",\"missingAck\":" + to_string(timeouts_ + uncertain_) +
-            ",\"uncertain\":" + to_string(uncertain_) + ",\"rejected\":" + to_string(rejected_) + ",\"cancelled\":" + to_string(cancelled_) +
-            ",\"switches\":" + to_string(switches_) + ",\"droppedKeys\":" + to_string(droppedKeys_) + ",\"overflows\":" + to_string(overflows_) +
-            ",\"queuePeak\":" + to_string(queuePeak_) + ",\"routes\":[";
+        std::string result = "{\"version\":1,\"replacements\":" + to_string(replacements_) + ",\"completed\":" + to_string(completed_) + ",\"sentOnly\":" + to_string(sentOnly_) +
+            ",\"timeouts\":" + to_string(timeouts_) + ",\"missingAck\":" + to_string(timeouts_ + uncertain_) + ",\"uncertain\":" + to_string(uncertain_) +
+            ",\"rejected\":" + to_string(rejected_) + ",\"cancelled\":" + to_string(cancelled_) + ",\"switches\":" + to_string(switches_) +
+            ",\"droppedKeys\":" + to_string(droppedKeys_) + ",\"overflows\":" + to_string(overflows_) + ",\"queuePeak\":" + to_string(queuePeak_) + ",\"routes\":[";
         for (const auto& [route, stats] : routes_) {
             if (result.back() != '[') {
                 result += ',';
@@ -133,10 +132,10 @@ namespace fcitx {
     }
 
     void DeliveryDiagnostics::clear() {
-        const auto next = generation_ + 1;
+        const auto next     = generation_ + 1;
         const bool studying = study_.epoch() != 0;
-        *this = DeliveryDiagnostics{};
-        generation_ = next;
+        *this               = DeliveryDiagnostics{};
+        generation_         = next;
         study_.enable(studying);
     }
 } // namespace fcitx

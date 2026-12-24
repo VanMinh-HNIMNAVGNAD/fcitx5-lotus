@@ -12,8 +12,8 @@ int main() {
     for (bool smooth : {false, true}) {
         const size_t total = smooth ? 4 : 3;
         for (size_t echoes = 0; echoes <= total; ++echoes) {
-            const bool anchor = smooth && echoes != 0;
-            std::u32string text = U"ang";
+            const bool     anchor = smooth && echoes != 0;
+            std::u32string text   = U"ang";
             if (anchor) {
                 text += U'\u202F';
             }

@@ -281,18 +281,18 @@ namespace fcitx {
         }
 
       private:
-        Instance&                                            instance_;
-        lotusConfig                                          config_;
-        lotusCustomKeymap                                    customKeymap_;
-        lotusCustomKeymap                                    emptyCustomKeymap_;
+        Instance&                                instance_;
+        lotusConfig                              config_;
+        lotusCustomKeymap                        customKeymap_;
+        lotusCustomKeymap                        emptyCustomKeymap_;
 
-        lotusMacroTable                                      macroTables_;
-        std::shared_ptr<const lotus::MacroTable>             macroTable_;
-        lotusAppRules                                        appRulesTables_;
+        lotusMacroTable                          macroTables_;
+        std::shared_ptr<const lotus::MacroTable> macroTable_;
+        lotusAppRules                            appRulesTables_;
 
-        KbSender                                             kbSender_;
+        KbSender                                 kbSender_;
         /// @brief Resolve user overrides and capabilities without rewriting Mode or application rules.
-        LotusMode resolveMode(LotusState& state, const std::string& program, bool continuing);
+        LotusMode                                            resolveMode(LotusState& state, const std::string& program, bool continuing);
 
         AutoSession                                          autoSession_;
         DeliveryRoute                                        lastRoute_ = DeliveryRoute::None;

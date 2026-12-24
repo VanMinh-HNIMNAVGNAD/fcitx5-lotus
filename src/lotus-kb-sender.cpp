@@ -100,8 +100,8 @@ void KbSender::close() {
 
 bool KbSender::connectLocked(bool reportErrors) {
     sockaddr_un address{};
-    address.sun_family    = AF_UNIX;
-    address.sun_path[0]   = '\0';
+    address.sun_family     = AF_UNIX;
+    address.sun_path[0]    = '\0';
     const auto& socketPath = socketPath_;
     if (socketPath.size() >= sizeof(address.sun_path)) {
         return false;

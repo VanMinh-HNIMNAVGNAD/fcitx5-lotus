@@ -15,12 +15,12 @@
 namespace fcitx {
     /// @brief Input field and delivery capabilities observed for one decision.
     struct AutoCapabilities {
-        bool clientPreedit   = false;
-        bool editable        = false;
-        bool surrounding     = false;
-        bool delivery        = false;
-        bool superSmooth     = false;
-        bool panelPreedit    = false;
+        bool clientPreedit = false;
+        bool editable      = false;
+        bool surrounding   = false;
+        bool delivery      = false;
+        bool superSmooth   = false;
+        bool panelPreedit  = false;
     };
 
     /// @brief Read-only policy input. Exclusions apply only to automatic choices.

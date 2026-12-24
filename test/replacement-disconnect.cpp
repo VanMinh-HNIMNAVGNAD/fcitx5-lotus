@@ -18,7 +18,7 @@ namespace {
     };
 
     void waitWithoutTyping(TestInstance& fixture) {
-        auto& loop = fixture.instance.eventLoop();
+        auto&      loop = fixture.instance.eventLoop();
         const auto stop = loop.addTimeEvent(CLOCK_MONOTONIC, fcitx::now(CLOCK_MONOTONIC) + 500000, 0, [&loop](fcitx::EventSourceTime*, uint64_t) {
             loop.exit();
             return false;
@@ -40,8 +40,8 @@ namespace {
         config.setValueByPath("PreferVirtualKeyboard", "False");
         engine.setConfig(config);
         fcitx::InputMethodEntry entry("lotus", "Lotus", "vi", "lotus");
-        TestInputContext first(&fixture.instance, "first");
-        TestInputContext second(&fixture.instance, "second");
+        TestInputContext        first(&fixture.instance, "first");
+        TestInputContext        second(&fixture.instance, "second");
         gainFocus(engine, entry, first);
         for (const auto key : {FcitxKey_a, FcitxKey_n, FcitxKey_g}) {
             if (!sendKey(engine, entry, first, key, false)) {
@@ -55,9 +55,9 @@ namespace {
         if (!sendKey(engine, entry, first, FcitxKey_f, true)) {
             return false;
         }
-        std::u32string text = U"ang";
-        size_t seen = 0;
-        auto readCommits = [&] {
+        std::u32string text        = U"ang";
+        size_t         seen        = 0;
+        auto           readCommits = [&] {
             while (seen < first.commits().size()) {
                 text += lotus::utf8::decode(first.commits()[seen++]);
             }
@@ -110,7 +110,7 @@ int main() {
     for (bool smooth : {false, true}) {
         for (auto cut : {Cut::BeforeSend, Cut::DuringDeletion, Cut::BeforePause}) {
             for (bool switchField : {false, true}) {
-                TestInstance fixture;
+                TestInstance       fixture;
                 fcitx::LotusEngine engine(&fixture.instance);
                 if (!runCase(fixture, engine, smooth, cut, switchField)) {
                     return 1;

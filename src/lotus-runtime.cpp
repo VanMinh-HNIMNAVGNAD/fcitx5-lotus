@@ -12,28 +12,27 @@ namespace fcitx {
         bool field(DBusMessageIter& fields, const char* name, int type, const void* value) {
             DBusMessageIter entry{};
             DBusMessageIter variant{};
-            const char signature[]{static_cast<char>(type), '\0'};
-            return dbus_message_iter_open_container(&fields, DBUS_TYPE_DICT_ENTRY, nullptr, &entry) &&
-                dbus_message_iter_append_basic(&entry, DBUS_TYPE_STRING, &name) && dbus_message_iter_open_container(&entry, DBUS_TYPE_VARIANT, signature, &variant) &&
-                dbus_message_iter_append_basic(&variant, type, value) && dbus_message_iter_close_container(&entry, &variant) && dbus_message_iter_close_container(&fields, &entry);
+            const char      signature[]{static_cast<char>(type), '\0'};
+            return dbus_message_iter_open_container(&fields, DBUS_TYPE_DICT_ENTRY, nullptr, &entry) && dbus_message_iter_append_basic(&entry, DBUS_TYPE_STRING, &name) &&
+                dbus_message_iter_open_container(&entry, DBUS_TYPE_VARIANT, signature, &variant) && dbus_message_iter_append_basic(&variant, type, value) &&
+                dbus_message_iter_close_container(&entry, &variant) && dbus_message_iter_close_container(&fields, &entry);
         }
 
         bool appendStatus(DBusMessage* message, const RuntimeStatus& status) {
             DBusMessageIter body{};
             DBusMessageIter fields{};
             dbus_message_iter_init_append(message, &body);
-            const dbus_uint32_t version = 1;
-            const dbus_int32_t selected = modeToInt(status.selectedMode);
-            const dbus_int32_t active   = modeToInt(status.activeMode);
-            const auto* backend         = routeName(status.backend);
-            const dbus_bool_t available = status.uinputAvailable ? TRUE : FALSE;
-            const dbus_bool_t automatic = status.autoMode ? TRUE : FALSE;
-            const auto* reason          = status.reason.c_str();
-            return dbus_message_iter_open_container(&body, DBUS_TYPE_ARRAY, "{sv}", &fields) &&
-                field(fields, "version", DBUS_TYPE_UINT32, &version) && field(fields, "selectedMode", DBUS_TYPE_INT32, &selected) &&
-                field(fields, "activeMode", DBUS_TYPE_INT32, &active) && field(fields, "backend", DBUS_TYPE_STRING, &backend) &&
-                field(fields, "uinputAvailable", DBUS_TYPE_BOOLEAN, &available) && field(fields, "autoMode", DBUS_TYPE_BOOLEAN, &automatic) &&
-                field(fields, "reason", DBUS_TYPE_STRING, &reason) && dbus_message_iter_close_container(&body, &fields);
+            const dbus_uint32_t version   = 1;
+            const dbus_int32_t  selected  = modeToInt(status.selectedMode);
+            const dbus_int32_t  active    = modeToInt(status.activeMode);
+            const auto*         backend   = routeName(status.backend);
+            const dbus_bool_t   available = status.uinputAvailable ? TRUE : FALSE;
+            const dbus_bool_t   automatic = status.autoMode ? TRUE : FALSE;
+            const auto*         reason    = status.reason.c_str();
+            return dbus_message_iter_open_container(&body, DBUS_TYPE_ARRAY, "{sv}", &fields) && field(fields, "version", DBUS_TYPE_UINT32, &version) &&
+                field(fields, "selectedMode", DBUS_TYPE_INT32, &selected) && field(fields, "activeMode", DBUS_TYPE_INT32, &active) &&
+                field(fields, "backend", DBUS_TYPE_STRING, &backend) && field(fields, "uinputAvailable", DBUS_TYPE_BOOLEAN, &available) &&
+                field(fields, "autoMode", DBUS_TYPE_BOOLEAN, &automatic) && field(fields, "reason", DBUS_TYPE_STRING, &reason) && dbus_message_iter_close_container(&body, &fields);
         }
     } // namespace
 
@@ -52,7 +51,7 @@ namespace fcitx {
     int LotusRuntime::open() {
         dbusEnsureThreadsInitialised();
         connection_.reset();
-        DbusErrorGuard error;
+        DbusErrorGuard    error;
         DbusConnectionPtr bus(dbus_bus_get_private(DBUS_BUS_SESSION, error.get()), DbusConnectionDeleter{.isPrivate = true});
         if (!bus) {
             return -1;
@@ -100,7 +99,7 @@ namespace fcitx {
             return nullptr;
         }
         if (dbus_message_is_method_call(request, kInterface, "GetDiagnostics") && readDiagnostics) {
-            const auto json = readDiagnostics();
+            const auto  json = readDiagnostics();
             const auto* text = json.c_str();
             if (dbus_message_append_args(reply.get(), DBUS_TYPE_STRING, &text, DBUS_TYPE_INVALID)) {
                 return reply;

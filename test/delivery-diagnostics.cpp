@@ -12,8 +12,8 @@ int main() {
     using fcitx::DeliveryOutcome;
     using fcitx::DeliveryRoute;
     fcitx::DeliveryDiagnostics stats;
-    const auto empty = stats.json();
-    auto measure = [&stats](DeliveryRoute route, DeliveryOutcome outcome, uint64_t duration) {
+    const auto                 empty   = stats.json();
+    auto                       measure = [&stats](DeliveryRoute route, DeliveryOutcome outcome, uint64_t duration) {
         auto sample = stats.begin(100);
         stats.route(sample, route);
         stats.finish(sample, outcome, 100 + duration);
@@ -36,10 +36,12 @@ int main() {
     stats.queue(50, false);
     stats.drop(2);
     const auto report = stats.json();
-    check("aggregates", report.starts_with(R"({"version":1,"replacements":106,"completed":100,"sentOnly":1,"timeouts":2,"missingAck":3,"uncertain":1,"rejected":1,"cancelled":1,)"));
+    check("aggregates",
+          report.starts_with(R"({"version":1,"replacements":106,"completed":100,"sentOnly":1,"timeouts":2,"missingAck":3,"uncertain":1,"rejected":1,"cancelled":1,)"));
     check("buffer and routes", report.find(R"("switches":4,"droppedKeys":3,"overflows":1,"queuePeak":50)") != std::string::npos);
     check("ack latency excludes missing responses", report.find(R"("backend":"uinput","acks":100,"medianUs":50,"p95Us":95)") != std::string::npos);
-    check("sent-only latency is separate", report.find(R"("backend":"wayland","acks":0,"medianUs":null,"p95Us":null,"sentOnly":1,"sendMedianUs":42,"sendP95Us":42)") != std::string::npos);
+    check("sent-only latency is separate",
+          report.find(R"("backend":"wayland","acks":0,"medianUs":null,"p95Us":null,"sentOnly":1,"sendMedianUs":42,"sendP95Us":42)") != std::string::npos);
     auto pending = stats.begin(0);
     stats.clear();
     stats.route(pending, DeliveryRoute::X11);
