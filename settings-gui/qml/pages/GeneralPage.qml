@@ -224,6 +224,42 @@ SettingsPage {
                         onToggled: val => Backend.setValue("PreferVirtualKeyboard", val)
                     }
                 }
+
+                SettingRow {
+                    title: I18n.tr("Automatic typing mode")
+                    subtitle: I18n.tr("Experimental. Choose a mode for each input field. Your app rules take priority.")
+                    enabled: Backend.values["AutoMode"] !== undefined
+
+                    DToggle {
+                        hideText: true
+                        checked: root.boolVal("AutoMode", false)
+                        onToggled: val => Backend.setValue("AutoMode", val)
+                    }
+                }
+
+                SettingRow {
+                    title: I18n.tr("Remember stable modes for this session")
+                    subtitle: I18n.tr("With automatic mode on, skip a delivery method after two failures. Choose Default Typing in the app menu to remove the pin and retry.")
+                    enabled: Backend.values["RememberAutoMode"] !== undefined && root.boolVal("AutoMode", false)
+
+                    DToggle {
+                        hideText: true
+                        checked: root.boolVal("RememberAutoMode", false)
+                        onToggled: val => Backend.setValue("RememberAutoMode", val)
+                    }
+                }
+
+                SettingRow {
+                    title: I18n.tr("Compare post delays without applying changes")
+                    subtitle: I18n.tr("Experimental. View the comparison in About. Turn this off or clear session statistics to erase the measurements.")
+                    enabled: Backend.values["StudyPostDelay"] !== undefined
+
+                    DToggle {
+                        hideText: true
+                        checked: root.boolVal("StudyPostDelay", false)
+                        onToggled: val => Backend.setValue("StudyPostDelay", val)
+                    }
+                }
             }
         }
     }

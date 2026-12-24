@@ -32,6 +32,10 @@
 #include <fcitx-utils/keysym.h>
 #include "common-export.h"
 #include "lotus-kb-sender.h"
+#include "lotus-runtime.h"
+#include "lotus-diagnostics.h"
+#include "lotus-auto-session.h"
+#include "lotus-auto-mode.h"
 #include "apphook/lotus-apphook-server.h"
 
 // Owned through shared/unique pointers, so the full types stay in the .cpp files.
@@ -83,6 +87,24 @@ namespace fcitx {
          * @return True when the mouse watcher is connected or the keyboard socket is open.
          */
         [[nodiscard]] bool uinputServerAvailable() const;
+
+        /// @brief Session-only mode preferences and connection failures, owned by the main loop.
+        AutoSession& autoSession() {
+            return autoSession_;
+        }
+
+        /// @brief Main-loop aggregate diagnostics for the current session.
+        DeliveryDiagnostics& diagnostics() {
+            return diagnostics_;
+        }
+
+        /// @brief Export status on the session bus for the actual addon.
+        void startStatusService();
+
+        /// @brief Record the last accepted replacement route, without any client data.
+        void recordRoute(DeliveryRoute route) {
+            lastRoute_ = route;
+        }
 
         /**
          * @brief Returns the Lotus state of an input context.
@@ -259,16 +281,25 @@ namespace fcitx {
         }
 
       private:
-        Instance&                                            instance_;
-        lotusConfig                                          config_;
-        lotusCustomKeymap                                    customKeymap_;
-        lotusCustomKeymap                                    emptyCustomKeymap_;
+        Instance&                                instance_;
+        lotusConfig                              config_;
+        lotusCustomKeymap                        customKeymap_;
+        lotusCustomKeymap                        emptyCustomKeymap_;
 
-        lotusMacroTable                                      macroTables_;
-        std::shared_ptr<const lotus::MacroTable>             macroTable_;
-        lotusAppRules                                        appRulesTables_;
+        lotusMacroTable                          macroTables_;
+        std::shared_ptr<const lotus::MacroTable> macroTable_;
+        lotusAppRules                            appRulesTables_;
 
-        KbSender                                             kbSender_;
+        KbSender                                 kbSender_;
+        /// @brief Resolve user overrides and capabilities without rewriting Mode or application rules.
+        LotusMode                                            resolveMode(LotusState& state, const std::string& program, bool continuing);
+
+        AutoSession                                          autoSession_;
+        DeliveryRoute                                        lastRoute_ = DeliveryRoute::None;
+        DeliveryDiagnostics                                  diagnostics_;
+        LotusRuntime                                         runtime_;
+        std::unique_ptr<EventSourceIO>                       runtimeIO_;
+        std::unique_ptr<EventSourceTime>                     runtimeRetry_;
         FactoryFor<LotusState>                               factory_;
 
         std::unique_ptr<SimpleAction>                        charsetAction_;

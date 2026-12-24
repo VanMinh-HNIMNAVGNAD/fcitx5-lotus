@@ -312,6 +312,8 @@ Item {
             }
         }
 
+        LC.DeliveryDiagnostics {}
+
         // Section 4: Licenses
         ColumnLayout {
             Layout.fillWidth: true

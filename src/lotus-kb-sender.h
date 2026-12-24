@@ -15,6 +15,7 @@
 #include "common-export.h"
 #include "common-fd-guard.h"
 #include "common-protocol.h"
+#include "lotus-recovery.h"
 
 #include <mutex>
 #include <string>
@@ -46,6 +47,12 @@ class LOTUS_EXPORT KbSender {
      */
     [[nodiscard]] bool connected() const;
 
+    /// @brief Whether the existing socket is writable, without reconnecting or sending a key.
+    [[nodiscard]] bool writable() const;
+
+    /// @brief Probe an idle connection without sending keys. Retire a dead socket before reconnecting.
+    [[nodiscard]] bool probe();
+
     /**
      * @brief Opens the socket when it is not open yet.
      * @return True when a usable descriptor is held.
@@ -60,6 +67,13 @@ class LOTUS_EXPORT KbSender {
     bool send(const KbMsg& msg);
 
     /**
+     * @brief Sends an atomic packet, retrying only a definitely rejected deletion.
+     * @param msg Request for the current connection.
+     * @return Pending on acceptance, Rejected if nothing was sent, Uncertain on a short write.
+     */
+    [[nodiscard]] fcitx::DeliveryResult submit(const KbMsg& msg);
+
+    /**
      * @brief Closes the socket and drops its descriptor.
      */
     void close();
@@ -69,7 +83,7 @@ class LOTUS_EXPORT KbSender {
      * @brief Opens the abstract socket.
      * @return True on success.
      */
-    bool               connectLocked();
+    bool               connectLocked(bool reportErrors = true);
 
     std::string        socketPath_;
     mutable std::mutex mutex_;

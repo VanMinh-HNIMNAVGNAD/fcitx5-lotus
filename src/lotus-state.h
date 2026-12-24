@@ -19,6 +19,9 @@
 #include "key_processor.h"
 #include "lotus-key-buffer.h"
 #include "common-protocol.h"
+#include "lotus-recovery.h"
+#include "lotus-diagnostics.h"
+#include "lotus-auto-session.h"
 #include "lotus-utils.h"
 
 #include <chrono>
@@ -29,6 +32,8 @@
 #include <fcitx-utils/event.h>
 #include <fcitx/inputcontext.h>
 #include <memory>
+#include <optional>
+#include <string_view>
 
 namespace fcitx {
     class LotusEngine;
@@ -171,6 +176,17 @@ namespace fcitx {
         uint64_t                              appHookRequestId_      = 0;
         bool                                  appHookPending_        = false; ///< Context-local AppHook replacement, including completion processing
         std::u32string                        pendingCommitString_;
+        std::u32string                        pendingRemovedText_;
+        std::optional<AutoSessionKey>         autoKey_;
+        DeliveryRoutes                        blockedRoutes_ = 0;
+        std::string_view                      autoReason_;
+        bool                                  autoForward_        = false;
+        bool                                  modeRefreshPending_ = false;
+        DeliverySample                        measurement_;
+        uint64_t                              keyReceivedUs_  = 0;
+        char32_t                              pendingTrigger_ = 0;
+        bool                                  anchorSent_     = false;
+        std::unique_ptr<EventSourceTime>      replacementTimer_;
         std::u32string                        commitBatch_;                                       ///< Text of the replacement batch, sent as one commitString
         std::unique_ptr<EventSourceTime>      deferredCommitTimer_;                               ///< Pending dbus commit timer
         std::unique_ptr<EventSourceTime>      mouseClickWatchdog_;                                ///< Commits the preedit a click left behind
@@ -254,7 +270,7 @@ namespace fcitx {
          * @param interval Delay in milliseconds between consecutive injected keys.
          * @param postDelay Delay in milliseconds after completing the keyboard operation.
          */
-        void sendKbMsg(KbOp op, size_t count, uint32_t preDelay, uint32_t interval, uint32_t postDelay);
+        DeliveryResult sendKbMsg(KbOp op, size_t count, uint32_t preDelay, uint32_t interval, uint32_t postDelay);
 
         /**
          * @brief Sends backspace key events via uinput.
@@ -264,6 +280,30 @@ namespace fcitx {
          * @param postDelay Delay in milliseconds after completing the keyboard operation.
          */
         void sendBackspaceUinput(size_t count, uint32_t preDelay, uint32_t interval, uint32_t postDelay);
+
+        /// @brief Arms or cancels the monotonic, generation-checked replacement watchdog.
+        void setReplacementDeadline(int64_t deadlineMs);
+
+        /// @brief Whether pending text can still be delivered to its original target.
+        [[nodiscard]] bool canDeliverReplacement() const;
+
+        /// @brief Ends the request without replaying a possibly applied deletion.
+        void recoverReplacement(DeliveryResult result);
+
+        /// @brief Check session exclusions for automatic choices only.
+        [[nodiscard]] bool routeAllowed(DeliveryRoute route) const;
+
+        /// @brief Hold mode changes while composing or delivering a word.
+        [[nodiscard]] bool busyForModeChange() const;
+
+        /// @brief Track a backend attempt for the current replacement.
+        void measureRoute(DeliveryRoute route);
+
+        /// @brief Record completion or failure without exposing text.
+        void finishMeasurement(DeliveryOutcome outcome);
+
+        /// @brief Clears the active request and invalidates all its scheduled callbacks.
+        void endReplacement();
 
         /**
          * @brief Sends Cancel to drop the keys still pending from the in-flight replacement.
@@ -296,9 +336,13 @@ namespace fcitx {
         /**
          * @brief Emits the echo-driven burst through the backend that was selected for it.
          * @param count Number of BackSpace events.
-         * @return True when the backend accepted the burst.
+         * @return Rejected when no key was issued. An Uncertain burst must not be replayed: its echoes
+         *         or the replacement deadline decide how much text has to be restored.
          */
-        bool injectEchoBurst(size_t count);
+        DeliveryResult injectEchoBurst(size_t count);
+
+        /// @brief Gives up a burst that may have changed the text and cannot echo how much.
+        void abandonUncertainBurst();
 
         /**
          * @brief Runs a task after the delay on the worker of the selected backend.
@@ -409,8 +453,6 @@ namespace fcitx {
          * @brief Commits the pending replacement without touching the key event.
          */
         void finishReplacementNow();
-        /** @brief Aborts an apphook replacement whose delivery cannot be determined. */
-        void abortUncertainAppHookReplacement();
 
         /**
          * @brief Computes the pre-delay needed before virtual keyboard injection to let pending commits land.
@@ -436,8 +478,10 @@ namespace fcitx {
          * @brief Performs text replacement via virtual-keyboard-unstable-v1 when
          * the compositor supports it, otherwise via uinput.
          * @param diffPart pairs of deleted part and added part
+         * @param trigger Printable key to retain on rejection.
+         * @param allowAppHook False on fallback from a rejected hook request.
          */
-        void performReplacement(DiffPart diffPart, bool allowAppHook = true);
+        void performReplacement(DiffPart diffPart, char32_t trigger, bool allowAppHook = true);
 
         /**
          * @brief Replaces the last character, either through surrounding text or through uinput.

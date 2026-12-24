@@ -52,8 +52,11 @@ namespace fcitx {
                 continue;
             }
             auto next = std::ranges::min_element(delayedTasks_, [](const DelayedTask& a, const DelayedTask& b) { return a.due < b.due; });
-            if (std::chrono::steady_clock::now() < next->due) {
-                workerCv_.wait_until(lock, next->due);
+            // runAfter() may reallocate the queue while the wait has the mutex released,
+            // and wait_until() reads the deadline again after waking up.
+            const auto due = next->due;
+            if (std::chrono::steady_clock::now() < due) {
+                workerCv_.wait_until(lock, due);
                 continue;
             }
             DelayedTask task = std::move(*next);

@@ -283,6 +283,43 @@ namespace fcitx {
         LOTUS_INFO("Engine destroyed.");
     }
 
+    void LotusEngine::startStatusService() {
+        const auto status = [this] {
+            auto*       ic          = activeContext_.get();
+            const bool  focused     = ic && ic->hasFocus() && !ic->capabilityFlags().testAny(CapabilityFlag::Password);
+            const auto  selected    = focused ? getAppRule(activeProgram_) : config_.mode.value();
+            const bool  available   = kbSender_.writable();
+            const auto* state       = focused ? stateFor(ic) : nullptr;
+            const bool  unavailable = isUinputMode(selected) && !available && (!state || !state->injectionUsable());
+            const auto  reason      = *config_.autoMode && state ? state->autoReason_ : std::string_view(unavailable ? "unavailable" : "");
+            return RuntimeStatus{.selectedMode    = selected,
+                                 .activeMode      = currentMode(),
+                                 .backend         = lastRoute_,
+                                 .uinputAvailable = available,
+                                 .autoMode        = *config_.autoMode,
+                                 .reason          = std::string(reason)};
+        };
+        runtime_.setHandlers({.status = status, .readDiagnostics = [this] { return diagnostics_.json(); }, .clearDiagnostics = [this] { diagnostics_.clear(); }});
+        const auto reconnect = [this] {
+            runtimeRetry_ = instance_.eventLoop().addTimeEvent(CLOCK_MONOTONIC, now(CLOCK_MONOTONIC) + 5000000, 0, [this](EventSourceTime*, uint64_t) {
+                startStatusService();
+                return false;
+            });
+        };
+        const int fd = runtime_.open();
+        if (fd < 0) {
+            reconnect();
+            return;
+        }
+        runtimeIO_ = instance_.eventLoop().addIOEvent(fd, IOEventFlag::In, [this, reconnect](EventSourceIO*, int, IOEventFlags) {
+            if (!runtime_.process()) {
+                runtimeIO_.reset();
+                reconnect();
+            }
+            return true;
+        });
+    }
+
     void LotusEngine::scheduleOnMainThread(std::function<void()> task) {
         appRuleDispatcher_.schedule(std::move(task));
     }
@@ -367,6 +404,10 @@ namespace fcitx {
     }
 
     void LotusEngine::populateConfig() {
+        diagnostics_.enableDelayStudy(*config_.studyPostDelay);
+        if (!*config_.autoMode || !*config_.rememberAutoMode) {
+            autoSession_.clear();
+        }
         refreshEngine();
         refreshOption();
         updateCharsetAction(nullptr);
@@ -390,15 +431,25 @@ namespace fcitx {
         } else if (path == "app_rules") {
             appRulesTables_.load(config, true);
             {
-                std::scoped_lock lock(appRulesMutex_);
+                std::scoped_lock                lock(appRulesMutex_);
+                std::unordered_set<std::string> configured;
+                for (const auto& rule : *appRulesTables_.rules) {
+                    configured.insert(*rule.app);
+                }
                 for (auto it = appRules_.begin(); it != appRules_.end();) {
                     if (!it->first.starts_with("ctx_")) {
+                        if (!configured.contains(it->first)) {
+                            autoSession_.retry(it->first);
+                        }
                         it = appRules_.erase(it);
                     } else {
                         ++it;
                     }
                 }
                 for (const auto& rule : *appRulesTables_.rules) {
+                    if (rule.app->starts_with("ctx_")) {
+                        continue;
+                    }
                     appRules_[*rule.app] = {
                         .mode              = intToMode(*rule.mode),
                         .commitInterval    = *rule.commitInterval,
@@ -416,6 +467,80 @@ namespace fcitx {
         return InputMethodIdToString(*config_.inputMethod);
     }
 
+    LotusMode LotusEngine::resolveMode(LotusState& state, const std::string& program, bool continuing) {
+        state.autoForward_ = false;
+        state.autoReason_  = {};
+        if (!*config_.autoMode) {
+            state.autoKey_.reset();
+            state.blockedRoutes_ = 0;
+            return getAppRule(program);
+        }
+        auto&     ic = state.ic_;
+        AutoInput input{};
+        input.password = ic.capabilityFlags().testAny(CapabilityFlag::Password);
+        input.current  = currentMode();
+        input.busy     = continuing && state.busyForModeChange();
+        if (!input.password) {
+            std::scoped_lock lock(appRulesMutex_);
+            if (const auto rule = appRules_.find(program); rule != appRules_.end()) {
+                input.manual = rule->second.mode;
+            }
+        }
+        if (!input.password && !input.busy) {
+            auto& caps           = input.capabilities;
+            caps.clientPreedit   = ic.capabilityFlags().test(CapabilityFlag::Preedit);
+            caps.editable        = ic.capabilityFlags().test(CapabilityFlag::SurroundingText);
+            caps.surrounding     = caps.editable && ic.surroundingText().isValid();
+            caps.panelPreedit    = !instance_.userInterfaceManager().currentUI().empty();
+            state.blockedRoutes_ = 0;
+            state.autoKey_.reset();
+            if (*config_.rememberAutoMode) {
+                state.autoKey_ =
+                    AutoSessionKey{.program = program, .frontend = getFrontendName(&ic), .display = ic.display(), .wayland = getEnv("WAYLAND_DISPLAY"), .x11 = getEnv("DISPLAY")};
+                input.stable = autoSession_.observe(*state.autoKey_).stable;
+            }
+            const bool needsDelivery = input.manual ? isUinputMode(*input.manual) : ((!caps.clientPreedit && !caps.surrounding) || (input.stable && isUinputMode(*input.stable)));
+            if (needsDelivery && state.autoKey_) {
+                DeliveryRoutes connected = 0;
+                if (state.ahUsable()) {
+                    connected |= deliveryBit(DeliveryRoute::AppHook);
+                }
+                if (state.vkUsable()) {
+                    connected |= deliveryBit(DeliveryRoute::Wayland);
+                }
+                if (state.x11Usable()) {
+                    connected |= deliveryBit(DeliveryRoute::X11);
+                }
+                if (kbSender_.probe()) {
+                    connected |= deliveryBit(DeliveryRoute::Uinput);
+                }
+                const auto history   = autoSession_.observe(*state.autoKey_, connected);
+                state.blockedRoutes_ = input.manual ? 0 : history.blocked;
+                const auto eligible  = static_cast<DeliveryRoutes>(connected & ~state.blockedRoutes_);
+                caps.delivery        = connected != 0;
+                // A fallback must not send a SuperSmooth burst via an untested route.
+                caps.superSmooth     = eligible != 0 && (eligible & ~history.verifiedSuper) == 0;
+                input.deliveryFailed = eligible == 0;
+            } else if (needsDelivery) {
+                caps.delivery = state.injectionUsable() || kbSender_.probe();
+            }
+        }
+        // Keep an in-progress word on its original mode even when an app
+        // override changes during composition. Re-evaluate at the next boundary.
+        if (input.busy) {
+            input.manual.reset();
+        }
+        const auto decision = chooseAutoMode(input);
+        if (decision.discard) {
+            state.autoKey_.reset();
+            state.blockedRoutes_ = 0;
+            state.discardForAppChange();
+        }
+        state.autoForward_ = !decision.mode;
+        state.autoReason_  = decision.discard ? std::string_view{} : decision.reason;
+        return decision.mode.value_or(LotusMode::Preedit);
+    }
+
     void LotusEngine::activate(const InputMethodEntry& /*entry*/, InputContextEvent& event) {
         LOTUS_INFO("ACTIVATE START");
         auto*      ic        = event.inputContext();
@@ -429,12 +554,21 @@ namespace fcitx {
 
         auto*       state   = ic->propertyFor(&factory_);
         std::string appName = programNameFor(ic);
-        activeContext_      = ic->watch();
-        activeProgram_      = appName;
+        // Retain the interrupted owner only across a same-field bounce.
+        // A real handoff must cancel its burst before the next context starts.
+        auto*      previous   = activeContext_.get();
+        const bool sameTarget = previous == ic && activeProgram_ == appName;
+        if (previous != nullptr && !sameTarget) {
+            if (auto* old = stateFor(previous); old != nullptr && (old->replacementDeadlineMs_ != 0 || previous == ic)) {
+                old->discardForAppChange();
+            }
+        }
+        activeContext_ = ic->watch();
+        activeProgram_ = appName;
         LOTUS_INFO("App name: " + appName);
         LOTUS_INFO("Frontend: " + getFrontendName(ic));
 
-        const LotusMode targetMode = getAppRule(appName);
+        const LotusMode targetMode = resolveMode(*state, appName, sameTarget);
         LOTUS_INFO("Target mode: " + LotusModeI18NAnnotation::toString(targetMode));
 
         const pid_t hookPid = appHookPid();
@@ -453,24 +587,23 @@ namespace fcitx {
         updateCharsetAction(event.inputContext());
 
         state->isLibreoffice_ = (appName == "soffice");
-        state->finishOverdueReplacement();
 
-        const bool uinputMode         = isUinputMode(targetMode);
-        const bool uinputAvailable    = uinputMode && uinputServerAvailable();
-        const bool recentKey          = state->hadRecentKey(kNoUinputClickKeyWindowMs);
-        const bool focusBounce        = uinputMode && recentKey && state->lastDeactivateTime_ > 0 && nowMs() - state->lastDeactivateTime_ < 100;
-        const bool resumeReplacement  = focusBounce && state->deletionInterruptedAt_ > 0 && g_isDeleting.load(std::memory_order_acquire);
-        state->deletionInterruptedAt_ = 0;
-
-        if (!resumeReplacement) {
-            // A pending AppHook burst belongs to this context, not to the
-            // global uinput echo flag (which another context may have reset).
-            if (!state->appHookPending_)
-                state->cancelPendingUinput();
-            g_isDeleting.store(state->appHookPending_, std::memory_order_release);
-        } else {
-            state->rearmReplacementDeadline();
+        const bool uinputMode      = isUinputMode(targetMode);
+        const bool uinputAvailable = uinputMode && uinputServerAvailable();
+        const bool recentKey       = state->hadRecentKey(kNoUinputClickKeyWindowMs);
+        const bool focusBounce     = sameTarget && uinputMode && recentKey && state->lastDeactivateTime_ > 0 && nowMs() - state->lastDeactivateTime_ < 100;
+        if (state->replacementDeadlineMs_ != 0) {
+            if (!sameTarget || (state->deletionInterruptedAt_ != 0 && !focusBounce) || ic->capabilityFlags().testAny(CapabilityFlag::Password)) {
+                state->discardForAppChange();
+            } else {
+                state->finishOverdueReplacement();
+                if (state->deletionInterruptedAt_ != 0) {
+                    state->rearmReplacementDeadline();
+                }
+            }
         }
+        state->deletionInterruptedAt_ = 0;
+        g_isDeleting.store(state->replacementDeadlineMs_ != 0, std::memory_order_release);
 
         if (focusBounce) {
             state->cancelDeferredFocusOut();
@@ -488,9 +621,6 @@ namespace fcitx {
             state->clearAllBuffers();
         } else if (surrvalid && !state->oldPreBuffer_.empty() && (nowMs() - state->lastDeactivateTime_) >= 100) {
             state->clearAllBuffers();
-        }
-        if (!resumeReplacement) {
-            g_isDeleting.store(state->appHookPending_, std::memory_order_release);
         }
         if (targetMode == LotusMode::Emoji) {
             state->updateEmojiPreedit();
@@ -630,6 +760,9 @@ namespace fcitx {
                 if (selectedMode != std::nullopt) {
                     state->commitBuffer();
                     state->reset();
+                    if (*config_.autoMode && selectedMode != LotusMode::Emoji) {
+                        selectedMode = resolveMode(*state, currentConfigureApp_, false);
+                    }
                     setMode(selectedMode.value(), ic);
                     if (selectedMode == LotusMode::Emoji) {
                         state->updateEmojiPreedit();
@@ -644,7 +777,8 @@ namespace fcitx {
     }
 
     void LotusEngine::keyEvent(const InputMethodEntry& /*entry*/, KeyEvent& keyEvent) {
-        auto* ic = keyEvent.inputContext();
+        const auto receivedUs = now(CLOCK_MONOTONIC);
+        auto*      ic         = keyEvent.inputContext();
         if (ic == nullptr) {
             return;
         }
@@ -653,19 +787,37 @@ namespace fcitx {
 
         if (ic->capabilityFlags().testAny(CapabilityFlag::Password)) {
             if (state != nullptr) {
-                state->reset();
+                state->discardForAppChange();
             }
             ic->inputPanel().reset();
             ic->updateUserInterface(UserInterfaceComponent::InputPanel);
             return;
         }
 
+        state->keyReceivedUs_ = receivedUs;
+        if (!isSelectingAppMode_ && !keyEvent.isRelease() && activeContext_.get() == ic && currentMode() != LotusMode::Emoji) {
+            if (state->modeRefreshPending_ && !state->busyForModeChange()) {
+                state->modeRefreshPending_ = false;
+                state->setEngine();
+                setMode(resolveMode(*state, activeProgram_, false), ic);
+            } else if (*config_.autoMode) {
+                const auto target = resolveMode(*state, activeProgram_, true);
+                if (target != currentMode()) {
+                    setMode(target, ic);
+                }
+            }
+        }
         if (isSelectingAppMode_ && g_mouseClicked.load(std::memory_order_acquire)) {
             closeAppModeMenu();
             ic->inputPanel().reset();
             ic->updateUserInterface(UserInterfaceComponent::InputPanel);
             state->commitBuffer();
             state->reset();
+        }
+
+        if (*config_.autoMode && state->replacementDeadlineMs_ != 0) {
+            state->keyEvent(keyEvent);
+            return;
         }
 
         if (handleAppModeMenu(keyEvent)) {
@@ -676,6 +828,9 @@ namespace fcitx {
             return;
         }
 
+        if (state->autoForward_ && *config_.autoMode && !keyEvent.key().checkKeyList(*config_.modeMenuKey)) {
+            return;
+        }
         if (handleModeMenuHotkey(ic, keyEvent)) {
             return;
         }
@@ -693,7 +848,7 @@ namespace fcitx {
             currentConfigureApp_ = programNameFor(ic);
             g_mouseClicked.store(false, std::memory_order_release);
             std::string appName = programNameFor(ic);
-            setMode(getAppRule(appName), ic);
+            setMode(resolveMode(*state, appName, false), ic);
             showAppModeMenu(ic);
             keyEvent.filterAndAccept();
             return true;
@@ -705,7 +860,7 @@ namespace fcitx {
         if (!keyEvent.isRelease() && !config_.cycleModeKey->empty() && keyEvent.key().checkKeyList(*config_.cycleModeKey)) {
             LOTUS_INFO("Cycle mode key pressed");
             std::string            appName = programNameFor(ic);
-            const LotusMode        appMode = getAppRule(appName);
+            const LotusMode        appMode = *config_.autoMode ? currentMode() : getAppRule(appName);
 
             std::vector<LotusMode> enabledModes = enabledModesInOrder();
 
@@ -721,8 +876,13 @@ namespace fcitx {
                 }
 
                 LotusMode nextMode = found ? enabledModes[(currentIdx + 1) % enabledModes.size()] : enabledModes[0];
-                setMode(nextMode, ic);
                 setAppRule(appName, nextMode);
+                auto* state = ic->propertyFor(&factory_);
+                if (*config_.autoMode && state->busyForModeChange()) {
+                    state->modeRefreshPending_ = true;
+                } else {
+                    setMode(*config_.autoMode ? resolveMode(*state, appName, false) : nextMode, ic);
+                }
                 showCycleModeNotification(nextMode, ic);
             }
 
@@ -773,17 +933,14 @@ namespace fcitx {
 
     void LotusEngine::deactivate(const InputMethodEntry& /*entry*/, InputContextEvent& event) {
         LOTUS_INFO("DEACTIVATE START");
-        auto* ic = event.inputContext();
-        if (activeContext_.get() == ic) {
-            activeContext_ = {};
-            activeProgram_.clear();
-        }
+        auto*      ic         = event.inputContext();
         auto*      state      = ic->propertyFor(&factory_);
         const bool uinputMode = isUinputMode(currentMode());
 
-        if ((g_isDeleting.load(std::memory_order_acquire) || state->appHookPending_) && ((uinputMode && state->expectedBackspaces_ > 0) || state->appHookPid_ > 0)) {
-            state->lastDeactivateTime_    = nowMs();
-            state->deletionInterruptedAt_ = state->lastDeactivateTime_;
+        if (state->replacementDeadlineMs_ != 0) {
+            state->lastDeactivateTime_      = nowMs();
+            state->measurement_.delay.epoch = 0;
+            state->deletionInterruptedAt_   = state->lastDeactivateTime_;
             LOTUS_INFO("Replacement interrupted by focus out: " << state->replacementProgress());
             return;
         }
@@ -816,11 +973,16 @@ namespace fcitx {
             return;
         instance_.inputContextManager().foreach ([this](InputContext* ic) {
             auto* state = ic->propertyFor(&factory_);
+            if (ic->hasFocus() && (*config_.autoMode || !state->autoReason_.empty()) && state->busyForModeChange()) {
+                state->modeRefreshPending_ = true;
+                return true;
+            }
+            state->modeRefreshPending_ = false;
             state->setEngine();
             if (ic->hasFocus()) {
                 // Re-resolve the focused window's rule; setEngine() must not
                 // reset it to the global mode.
-                setMode(getAppRule(programNameFor(ic)), ic);
+                setMode(resolveMode(*state, programNameFor(ic), false), ic);
                 state->reset();
             }
             return true;
@@ -832,6 +994,9 @@ namespace fcitx {
             return;
         instance_.inputContextManager().foreach ([this](InputContext* ic) {
             auto* state = ic->propertyFor(&factory_);
+            if (state->modeRefreshPending_) {
+                return true;
+            }
             state->setOption();
             if (ic->hasFocus())
                 state->reset();
@@ -875,7 +1040,10 @@ namespace fcitx {
                     continue;
                 auto delimiterPos = line.find('=');
                 if (delimiterPos != std::string::npos) {
-                    std::string              app   = line.substr(0, delimiterPos);
+                    std::string app = line.substr(0, delimiterPos);
+                    if (app.starts_with("ctx_")) {
+                        continue;
+                    }
                     std::string              rest  = line.substr(delimiterPos + 1);
                     std::vector<std::string> parts = stringutils::split(rest, ",");
                     if (parts.empty()) {
@@ -971,6 +1139,11 @@ namespace fcitx {
     }
 
     void LotusEngine::setAppRule(const std::string& appName, LotusMode mode) {
+        if (appName.starts_with("ctx_")) {
+            std::scoped_lock lock(appRulesMutex_);
+            appRules_[appName].mode = mode;
+            return;
+        }
         auto rules = *appRulesTables_.rules;
 
         bool found = false;
@@ -1039,12 +1212,13 @@ namespace fcitx {
                 }
 
                 cleanup(ic);
-                setMode(mode, ic);
+                const auto selected = *config_.autoMode && mode != LotusMode::Emoji ? resolveMode(*ic->propertyFor(&factory_), currentConfigureApp_, false) : mode;
+                setMode(selected, ic);
                 if (mode == LotusMode::Emoji) {
                     auto* state = ic->propertyFor(&factory_);
                     state->updateEmojiPreedit();
                 } else {
-                    showCycleModeNotification(mode, ic);
+                    showCycleModeNotification(selected, ic);
                 }
             };
         };
@@ -1239,12 +1413,13 @@ namespace fcitx {
         state->discardForAppChange();
         state->isLibreoffice_ = program == "soffice";
         ic->inputPanel().reset();
-        setMode(getAppRule(program), ic);
+        setMode(resolveMode(*state, program, false), ic);
         ic->updatePreedit();
         ic->updateUserInterface(UserInterfaceComponent::InputPanel);
     }
 
     void LotusEngine::clearAppRule(const std::string& appName) {
+        autoSession_.retry(appName);
         {
             std::scoped_lock lock(appRulesMutex_);
             appRules_.erase(appName);

@@ -81,6 +81,11 @@ int main() {
         }
     }
 
+    // The focus tracker connects to the session bus on its own thread and keeps that connection. Run
+    // without a bus, or it opens at a random moment between two counts and looks like a leak.
+    setenv("DBUS_SESSION_BUS_ADDRESS", "disabled:", 1);
+    setenv("AT_SPI_BUS_ADDRESS", "disabled:", 1);
+
     TestInstance       testInstance;
     fcitx::LotusEngine engine(&testInstance.instance);
     fcitx::RawConfig   config;

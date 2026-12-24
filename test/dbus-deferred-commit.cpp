@@ -89,8 +89,19 @@ int main() {
                       "a dbus frontend loses the text attached to the consumed backspace");
         return 1;
     }
-    pumpEventLoop(testInstance);
     const std::vector<std::string> expected{"á"};
+
+    // Phase B: every other frontend keeps the synchronous commit. It runs before the pump because a loop that
+    // has exited cannot arm the replacement deadline.
+    auto syncContext = runReplacement(testInstance, engine, listener, "test");
+    if (syncContext == nullptr)
+        return 1;
+    if (syncContext->commits() != expected) {
+        reportFailure("synchronous commit kept", "one commit right after the key event", commitList(*syncContext), "frontends other than dbus must keep the immediate commit");
+        return 1;
+    }
+
+    pumpEventLoop(testInstance);
     if (dbusContext->commits() != expected) {
         reportFailure("deferred commit delivered", "one commit of the replaced word", commitList(*dbusContext), "the deferred commit must reach the client after the key event");
         return 1;
@@ -100,15 +111,6 @@ int main() {
     if (pendingContext->commits() != pendingExpected) {
         reportFailure("buffered key replayed after the commit", "one commit \"ái\"", commitList(*pendingContext),
                       "the character typed during the deferred commit was not merged after it");
-        return 1;
-    }
-
-    // Phase B: every other frontend keeps the synchronous commit.
-    auto syncContext = runReplacement(testInstance, engine, listener, "test");
-    if (syncContext == nullptr)
-        return 1;
-    if (syncContext->commits() != expected) {
-        reportFailure("synchronous commit kept", "one commit right after the key event", commitList(*syncContext), "frontends other than dbus must keep the immediate commit");
         return 1;
     }
 

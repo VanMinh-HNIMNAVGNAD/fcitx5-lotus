@@ -157,7 +157,7 @@ add_lotus_headless_test(
     TARGET focus_out_no_uinput_clears
     SOURCES focus-out-no-uinput-clears.cpp
     LABELS "integration;focus;uinput"
-    USE_KB_SOCKET
+    USES_KB_SOCKET
 )
 add_lotus_headless_test(TARGET focus_out_mid_replacement SOURCES focus-out-mid-replacement.cpp LABELS "integration;smooth" USES_KB_SOCKET)
 add_lotus_headless_test(TARGET uinput_auto_restore SOURCES uinput-auto-restore.cpp LABELS "integration;uinput" USES_KB_SOCKET)
@@ -216,6 +216,47 @@ add_lotus_headless_test(TARGET emoji_history_page_navigation SOURCES emoji-histo
 add_lotus_headless_test(TARGET emoji_search_history SOURCES emoji-search-history.cpp LABELS "unit;emoji")
 add_lotus_headless_test(TARGET emoji_history_unit SOURCES emoji-history-unit.cpp LABELS "unit;emoji")
 add_lotus_headless_test(TARGET kb_sender SOURCES kb-sender.cpp LABELS "unit;socket" USES_KB_SOCKET)
+add_lotus_headless_test(TARGET auto_mode SOURCES auto-mode.cpp LABELS "unit;auto")
+add_lotus_headless_test(TARGET auto_session SOURCES auto-session.cpp LABELS "unit;auto")
+add_lotus_headless_test(TARGET auto_context SOURCES auto-context.cpp LABELS "integration;auto;focus" USES_KB_SOCKET)
+add_lotus_headless_test(TARGET delivery_benchmark SOURCES delivery-benchmark.cpp LABELS "integration;benchmark" USES_KB_SOCKET)
+set_tests_properties(delivery_benchmark PROPERTIES TIMEOUT 120)
+add_lotus_headless_test(TARGET delay_study SOURCES delay-study.cpp LABELS "unit;diagnostics;auto")
+add_lotus_headless_test(TARGET delivery_diagnostics SOURCES delivery-diagnostics.cpp LABELS "unit;diagnostics")
+add_lotus_headless_test(TARGET diagnostics_addon SOURCES diagnostics-addon.cpp LABELS "integration;diagnostics" USES_KB_SOCKET)
+add_lotus_headless_test(TARGET runtime_status SOURCES runtime-status.cpp LABELS "unit;dbus")
+add_lotus_headless_test(TARGET replacement_recovery SOURCES replacement-recovery.cpp LABELS "unit;smooth")
+add_lotus_headless_test(TARGET replacement_disconnect SOURCES replacement-disconnect.cpp LABELS "integration;smooth;focus" USES_KB_SOCKET)
+set_tests_properties(replacement_disconnect PROPERTIES TIMEOUT 60)
+add_lotus_headless_test(TARGET delivery_matrix SOURCES delivery-matrix.cpp LABELS "unit;smooth")
+add_lotus_headless_test(TARGET delivery_scheduled SOURCES delivery-scheduled.cpp LABELS "unit;smooth")
+# The private compositor needs the server half of libwayland, which ships with the client headers.
+pkg_check_modules(WAYLAND_SERVER IMPORTED_TARGET wayland-server)
+if(WAYLAND_SERVER_FOUND)
+    set(LOTUS_VK_SERVER_HEADER "${CMAKE_CURRENT_BINARY_DIR}/virtual-keyboard-unstable-v1-server-protocol.h")
+    set(LOTUS_VK_SERVER_SOURCE "${CMAKE_CURRENT_BINARY_DIR}/virtual-keyboard-unstable-v1-server-protocol.c")
+    add_custom_command(
+        OUTPUT "${LOTUS_VK_SERVER_HEADER}"
+        COMMAND "${WAYLAND_SCANNER}" server-header "${LOTUS_VK_XML}" "${LOTUS_VK_SERVER_HEADER}"
+        DEPENDS "${LOTUS_VK_XML}"
+        VERBATIM
+    )
+    add_custom_command(
+        OUTPUT "${LOTUS_VK_SERVER_SOURCE}"
+        COMMAND "${WAYLAND_SCANNER}" private-code "${LOTUS_VK_XML}" "${LOTUS_VK_SERVER_SOURCE}"
+        DEPENDS "${LOTUS_VK_XML}"
+        VERBATIM
+    )
+    set_source_files_properties("${LOTUS_VK_SERVER_SOURCE}" PROPERTIES LANGUAGE C SKIP_PRECOMPILE_HEADERS ON)
+    add_lotus_headless_test(
+        TARGET wayland_delivery
+        SOURCES wayland-delivery.cpp "${PROJECT_SOURCE_DIR}/src/apphook/lotus-apphook-protocol.cpp" "${LOTUS_VK_SERVER_SOURCE}" "${LOTUS_VK_SERVER_HEADER}"
+        LABELS "integration;smooth"
+        INCLUDE_DIRECTORIES "${CMAKE_CURRENT_BINARY_DIR}"
+        LINK_LIBRARIES PkgConfig::WAYLAND_SERVER
+        USES_KB_SOCKET
+    )
+endif()
 add_lotus_headless_test(TARGET program_name SOURCES program-name.cpp LABELS "unit;apprule")
 add_lotus_headless_test(TARGET mouse_click_plan SOURCES mouse-click-plan.cpp LABELS "unit;preedit")
 add_lotus_headless_test(TARGET unicode_cluster SOURCES unicode-cluster-test.cpp LABELS "unit;unicode")
