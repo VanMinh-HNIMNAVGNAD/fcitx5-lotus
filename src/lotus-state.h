@@ -370,6 +370,15 @@ namespace fcitx {
          */
         void handlePreeditMode(KeyEvent& keyEvent, KeySym currentSym);
 
+        /// @brief Shows the word being composed, in the client when it supports preedit.
+        void showPreedit();
+
+        /// @brief Tells whether Preedit mode holds a word that has not been committed.
+        [[nodiscard]] bool composingPreedit() const;
+
+        /// @brief Turns the word being composed back into its raw keys. Committed text is never touched.
+        void restoreWord();
+
         /**
          * @brief Updates emoji page status in candidate list.
          * @param commonList The candidate list to update.

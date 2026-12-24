@@ -284,6 +284,7 @@ namespace fcitx {
         std::vector<SimpleAction*>                           toggleActions_;
         std::vector<ScopedConnection>                        connections_;
         std::shared_ptr<const lotus::Dictionary>             dictionary_;
+        std::shared_ptr<const lotus::Dictionary>             developerExceptions_; ///< Words Developer Mode keeps raw, empty while it is off
         std::unordered_map<std::string, LotusAppRuleSetting> appRules_;
         std::string                                          appRulesPath_;
         bool                                                 isSelectingAppMode_ = false;
@@ -405,6 +406,14 @@ namespace fcitx {
          * @return True when the event was consumed by the hotkey.
          */
         bool handleModeMenuHotkey(InputContext* ic, KeyEvent& keyEvent);
+
+        /**
+         * @brief Handles the shortcut that turns the word being composed back into its raw keys.
+         * @param state State of the focused input context.
+         * @param keyEvent The key event.
+         * @return True when the composer must not see the key. A lone modifier still reaches the application.
+         */
+        bool handleRestoreWordHotkey(LotusState& state, KeyEvent& keyEvent) const;
 
         /**
          * @brief Collects the visible modes in Mode Order order, skipping duplicates.

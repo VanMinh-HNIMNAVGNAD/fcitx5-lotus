@@ -375,6 +375,7 @@ namespace fcitx {
         updateAction(nullptr, *capitalizeMacroAction_, config_.capitalizeMacro, _("Capitalize Macro"));
         updateAction(nullptr, *autoNonVnRestoreAction_, config_.autoNonVnRestore, _("Auto Non-VN Restore"));
         updateAction(nullptr, *enableDictionaryAction_, config_.enableDictionary, _("Custom Dictionary"));
+        developerExceptions_ = *config_.developerMode ? lotus::developerExceptions(*config_.developerExceptions) : nullptr;
     }
 
     void LotusEngine::setSubConfig(const std::string& path, const RawConfig& config) {
@@ -680,11 +681,35 @@ namespace fcitx {
             return;
         }
         if (state->lotusEngine_) {
-            const bool scoped = *config_.enableScopedMacros && activeContext_.get() == ic && ic->hasFocus();
-            state->lotusEngine_->setMacroApplication(scoped ? std::string_view(activeProgram_) : std::string_view{});
-            state->lotusEngine_->options().macroPrefix = *config_.enableMacroPrefix;
+            const bool             focused = activeContext_.get() == ic && ic->hasFocus();
+            const std::string_view program = focused ? std::string_view(activeProgram_) : std::string_view{};
+            state->lotusEngine_->setMacroApplication(*config_.enableScopedMacros ? program : std::string_view{});
+            state->lotusEngine_->setDeveloperExceptions(developerExceptions_);
+            auto& options         = state->lotusEngine_->options();
+            options.macroPrefix   = *config_.enableMacroPrefix;
+            options.developerMode = *config_.developerMode && lotus::developerAppMatches(*config_.developerApps, program);
+        }
+        if (handleRestoreWordHotkey(*state, keyEvent)) {
+            return;
         }
         state->keyEvent(keyEvent);
+    }
+
+    bool LotusEngine::handleRestoreWordHotkey(LotusState& state, KeyEvent& keyEvent) const {
+        if (!*config_.enableRestoreWord || keyEvent.isRelease() || !state.composingPreedit()) {
+            return false;
+        }
+        if (keyEvent.key().checkKeyList(*config_.restoreWordKey)) {
+            LOTUS_INFO("Restore word key pressed");
+            state.restoreWord();
+            keyEvent.filterAndAccept();
+            return true;
+        }
+        // The modifier of the shortcut arrives as its own key first and would commit the word that
+        // the shortcut is about to restore. Any other shortcut still commits it with its own key.
+        const auto symbol = keyEvent.rawKey().sym();
+        return keyEvent.rawKey().isModifier() &&
+            std::ranges::any_of(*config_.restoreWordKey, [symbol](const Key& key) { return key.states().testAny(Key::keySymToStates(symbol)); });
     }
 
     bool LotusEngine::handleModeMenuHotkey(InputContext* ic, KeyEvent& keyEvent) {
