@@ -102,9 +102,11 @@ void testSettingsStatus(SettingsBackend& backend, QObject& controller) {
         status->fields.remove(flag);
         status->fields.insert(QStringLiteral("backend"), QStringLiteral("uinput"));
         status->fields.insert(QStringLiteral("activeMode"), QStringLiteral("5"));
+        status->fields.insert(QStringLiteral("reason"), QStringLiteral("reject"));
         status->fields.insert(QStringLiteral("secret"), QStringLiteral("reject"));
     });
     poll(backend);
+    check("unknown reason hidden", !backend.runtimeStatus().contains(QStringLiteral("reason")));
     check("missing field does not retain stale false", !backend.runtimeStatus().contains(flag));
     check("wrong types and unknown fields are ignored", !backend.runtimeStatus().contains(QStringLiteral("activeMode")) &&
               !backend.runtimeStatus().contains(QStringLiteral("secret")) && backend.runtimeStatus().value(QStringLiteral("backend")).toString() == QLatin1String("uinput"));
@@ -114,9 +116,10 @@ void testSettingsStatus(SettingsBackend& backend, QObject& controller) {
     onBus([&] {
         status->fields.insert(QStringLiteral("version"), 1U);
         status->fields.insert(flag, true);
+        status->fields.insert(QStringLiteral("reason"), QStringLiteral("deferred"));
     });
     poll(backend);
-    check("recovered status", backend.runtimeStatus().value(flag).toBool());
+    check("recovered status", backend.runtimeStatus().value(flag).toBool() && backend.runtimeStatus().value(QStringLiteral("reason")).toString() == QLatin1String("deferred"));
     onBus([&] {
         bus.unregisterService(kService);
         bus.unregisterObject(kPath);

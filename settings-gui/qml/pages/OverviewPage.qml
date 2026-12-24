@@ -25,6 +25,21 @@ SettingsPage {
         return unknown;
     }
 
+    function reasonLabel(value) {
+        switch (value) {
+        case "manual": return I18n.tr("Manual selection")
+        case "unavailable": return I18n.tr("The requested input method is unavailable.")
+        case "deferred": return I18n.tr("Waiting for the current word or replacement to finish.")
+        case "stable": return I18n.tr("Previously stable in this session")
+        case "client-preedit": return I18n.tr("The application supports preedit.")
+        case "surrounding": return I18n.tr("The application supports surrounding text.")
+        case "verified": return I18n.tr("Verified delivery method")
+        case "panel-preedit": return I18n.tr("Preedit in the input panel")
+        case "passthrough": return I18n.tr("Keys pass through unchanged.")
+        default: return ""
+        }
+    }
+
     function deliveryLabel(value) {
         switch (value) {
         case "uinput": return "uinput";
@@ -97,6 +112,12 @@ SettingsPage {
             SettingRow {
                 title: I18n.tr("Active mode")
                 subtitle: root.modeLabel(root.status.activeMode)
+                showSeparator: true
+            }
+            SettingRow {
+                title: I18n.tr("Mode selection reason")
+                subtitle: root.reasonLabel(root.status.reason)
+                visible: subtitle.length > 0
                 showSeparator: true
             }
             SettingRow {

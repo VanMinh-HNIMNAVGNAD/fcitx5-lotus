@@ -1476,7 +1476,7 @@ QStringList SettingsBackend::sectionConfigKeys(const QString& sectionId) const {
         return {QStringLiteral("UseLotusIcons"), QStringLiteral("IconTheme")};
     }
     if (sectionId == QLatin1String("backend")) {
-        return {QStringLiteral("PreferVirtualKeyboard")};
+        return {QStringLiteral("PreferVirtualKeyboard"), QStringLiteral("AutoMode"), QStringLiteral("RememberAutoMode"), QStringLiteral("StudyPostDelay")};
     }
     if (sectionId == QLatin1String("developer")) {
         return {QStringLiteral("DeveloperMode"), QStringLiteral("DeveloperApps"), QStringLiteral("DeveloperExceptions")};
@@ -1761,6 +1761,9 @@ QVariantList SettingsBackend::getSectionResetChanges(const QString& sectionId) c
         {QStringLiteral("UseLotusIcons"), "Use Lotus Icons"},
         {QStringLiteral("IconTheme"), "Icon Theme"},
         {QStringLiteral("PreferVirtualKeyboard"), "System Keyboard Injection"},
+        {QStringLiteral("AutoMode"), "Automatic typing mode"},
+        {QStringLiteral("RememberAutoMode"), "Remember stable modes for this session"},
+        {QStringLiteral("StudyPostDelay"), "Compare post delays without applying changes"},
         {QStringLiteral("SpellCheck"), "Spell Check"},
         {QStringLiteral("AutoNonVnRestore"), "Auto Restore"},
         {QStringLiteral("DdFreeStyle"), "Free dd to đ"},
@@ -1826,7 +1829,9 @@ bool SettingsBackend::resetSection(const QString& sectionId) {
             return false;
         }
         for (const QString& key : keys) {
-            values_.insert(key, defaultTypedValue(key));
+            if (metadata_.contains(key)) {
+                values_.insert(key, defaultTypedValue(key));
+            }
         }
         if (sectionId == QLatin1String("mode_menu")) {
             rebuildModeList();

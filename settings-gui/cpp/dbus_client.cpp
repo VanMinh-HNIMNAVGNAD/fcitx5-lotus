@@ -257,7 +257,11 @@ QVariantMap LotusDBusClient::decodeStatus(const QDBusPendingCall& call) {
         result.insert(QStringLiteral("backend"), backend);
     }
     const auto reason = fields.value(QStringLiteral("reason"));
-    if (reason.metaType() == QMetaType::fromType<QString>() && (reason.toString().isEmpty() || reason.toString() == QLatin1String("unavailable"))) {
+    static const QStringList kReasons{
+        QString(), QStringLiteral("manual"), QStringLiteral("unavailable"), QStringLiteral("deferred"), QStringLiteral("stable"), QStringLiteral("client-preedit"),
+        QStringLiteral("surrounding"), QStringLiteral("verified"), QStringLiteral("panel-preedit"), QStringLiteral("passthrough"),
+    };
+    if (reason.metaType() == QMetaType::fromType<QString>() && kReasons.contains(reason.toString())) {
         result.insert(QStringLiteral("reason"), reason);
     }
     return result;
