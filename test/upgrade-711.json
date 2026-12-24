@@ -1,0 +1,29 @@
+{
+    "meta": {
+        "version": 2,
+        "timestamp": "2026-12-22T00:00:00Z",
+        "app": "fcitx5-lotus",
+        "components": ["config", "rules", "macros", "keymaps", "dictionary"]
+    },
+    "config": {
+        "Mode": "Preedit",
+        "InputMethod": "Telex",
+        "OutputCharset": "Unicode",
+        "EnableDictionary": "True",
+        "EnableMacro": "True",
+        "ModernStyle": "False"
+    },
+    "rules": [
+        {"App": "lotus-test-editor", "Mode": "5", "CommitInterval": "15", "BackspaceInterval": "6", "PostDelay": "12"},
+        {"App": "lotus-test-term", "Mode": "0", "CommitInterval": "0", "BackspaceInterval": "0", "PostDelay": "0"}
+    ],
+    "macros": [
+        {"Key": "123", "Value": "Lotus Việt"},
+        {"Key": "btw", "Value": "dòng một, \"hai\"\ndòng ba"}
+    ],
+    "keymaps": [
+        {"Key": "e", "Value": "E_Ê"},
+        {"Key": "s", "Value": "DauSac"}
+    ],
+    "dictionary": ["tiếng", "việt", "đcu"]
+}

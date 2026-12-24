@@ -10,6 +10,10 @@
 #include <utility>
 
 QVariantMap SettingsBackend::previewTyping(const QString& input, const QString& method) {
+    return previewTypingForApp(input, method, {});
+}
+
+QVariantMap SettingsBackend::previewTypingForApp(const QString& input, const QString& method, const QString& app) {
     if (input.isEmpty()) {
         return {{QStringLiteral("committed"), QString()}, {QStringLiteral("preedit"), QString()}};
     }
@@ -31,6 +35,7 @@ QVariantMap SettingsBackend::previewTyping(const QString& input, const QString& 
     options.autoNonVnRestore    = enabled("AutoNonVnRestore");
     options.ddFreeStyle         = enabled("DdFreeStyle");
     options.macroEnabled        = enabled("EnableMacro");
+    options.macroPrefix         = enabled("EnableMacroPrefix", false);
     options.autoCapitalizeMacro = enabled("CapitalizeMacro");
     options.spellCheckWithDicts = enabled("SpellCheck");
     options.modernStyle         = enabled("ModernStyle");
@@ -46,15 +51,24 @@ QVariantMap SettingsBackend::previewTyping(const QString& input, const QString& 
             break;
         }
     }
+    options.developerMode =
+        enabled("DeveloperMode", false) && lotus::developerAppMatches(values_.value(QStringLiteral("DeveloperApps")).toString().toStdString(), app.toStdString());
+    if (options.developerMode) {
+        processor.setDeveloperExceptions(lotus::developerExceptions(values_.value(QStringLiteral("DeveloperExceptions")).toString().toStdString()));
+    }
     processor.setOptions(options);
     auto table = std::make_shared<lotus::MacroTable>();
     for (const auto& item : std::as_const(macros_)) {
         const auto macro = item.toMap();
         if (!macro.value(QStringLiteral("invalid")).toBool()) {
-            table->set(macro.value(QStringLiteral("key")).toString().toStdString(), macro.value(QStringLiteral("value")).toString().toStdString());
+            table->setForApp(macro.value(QStringLiteral("app")).toString().toStdString(), macro.value(QStringLiteral("key")).toString().toStdString(),
+                             macro.value(QStringLiteral("value")).toString().toStdString());
         }
     }
     processor.setMacroTable(std::move(table));
+    if (enabled("EnableScopedMacros", false)) {
+        processor.setMacroApplication(app.toStdString());
+    }
 
     // Reuse the sorted dictionary across edits of the sample. Only the processor
     // holds composition state and it never outlives this call.

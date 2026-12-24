@@ -1380,3 +1380,303 @@ msgstr ""
 
 msgid "Committed"
 msgstr ""
+
+msgid "Overview"
+msgstr ""
+
+msgid "No data yet"
+msgstr ""
+
+msgid "Unavailable"
+msgstr ""
+
+msgid "Available"
+msgstr ""
+
+msgid "Session"
+msgstr ""
+
+msgid "Refresh"
+msgstr ""
+
+msgid "Running"
+msgstr ""
+
+msgid "Stopped"
+msgstr ""
+
+msgid "Lotus addon"
+msgstr ""
+
+msgid "Display session"
+msgstr ""
+
+msgid "Text replacement"
+msgstr ""
+
+msgid "Selected mode"
+msgstr ""
+
+msgid "Automatic"
+msgstr ""
+
+msgid "Active mode"
+msgstr ""
+
+msgid "Last replacement method"
+msgstr ""
+
+msgid "Used for the last replacement"
+msgstr ""
+
+msgid "Application ID for preview (optional)"
+msgstr ""
+
+msgid "Developer Mode"
+msgstr ""
+
+msgid "Preserve code and addresses"
+msgstr ""
+
+msgid "Keep URLs, email addresses, paths and identifiers intact while typing Vietnamese comments."
+msgstr ""
+
+msgid "Application IDs"
+msgstr ""
+
+msgid "Separate IDs with commas. Leave blank for all applications."
+msgstr ""
+
+msgid "Words to keep unchanged"
+msgstr ""
+
+msgid "Separate words with commas. Letter case is preserved."
+msgstr ""
+
+msgid "Fcitx5 is running, but Lotus settings are unavailable."
+msgstr ""
+
+msgid "Restore the current word"
+msgstr ""
+
+msgid "Restore word shortcut"
+msgstr ""
+
+msgid "Restore the original keys during preedit only. Committed text is left untouched."
+msgstr ""
+
+msgid "Choose a restore shortcut other than Escape."
+msgstr ""
+
+msgid "The restore shortcut is already used by another action."
+msgstr ""
+
+msgid "Group"
+msgstr ""
+
+msgid "Application ID"
+msgstr ""
+
+msgid "All applications"
+msgstr ""
+
+msgid "Optional group"
+msgstr ""
+
+msgid "Application macros"
+msgstr ""
+
+msgid "An application macro takes priority over a global macro with the same key."
+msgstr ""
+
+msgid "This key already exists in this scope."
+msgstr ""
+
+msgid "This addon cannot save application macros."
+msgstr ""
+
+msgid "Semicolon macros"
+msgstr ""
+
+msgid "Expand keys such as ;mail at the start of a word."
+msgstr ""
+
+msgid "Manual selection"
+msgstr ""
+
+msgid "The requested input method is unavailable."
+msgstr ""
+
+msgid "Waiting for the current word or replacement to finish."
+msgstr ""
+
+msgid "Previously stable in this session"
+msgstr ""
+
+msgid "The application supports preedit."
+msgstr ""
+
+msgid "The application supports surrounding text."
+msgstr ""
+
+msgid "Verified delivery method"
+msgstr ""
+
+msgid "Preedit in the input panel"
+msgstr ""
+
+msgid "Keys pass through unchanged."
+msgstr ""
+
+msgid "Mode selection reason"
+msgstr ""
+
+msgid "Import macros"
+msgstr ""
+
+msgid "Export macros"
+msgstr ""
+
+msgid "Keep both"
+msgstr ""
+
+msgid "Replace"
+msgstr ""
+
+msgid "Skip"
+msgstr ""
+
+msgid "Duplicate keys in the same application"
+msgstr ""
+
+msgid "Skip incoming duplicates"
+msgstr ""
+
+msgid "Keep both with a numeric suffix"
+msgstr ""
+
+msgid "Replace existing macros"
+msgstr ""
+
+msgid "Add to draft"
+msgstr ""
+
+msgid "Choose a .csv or .json file."
+msgstr ""
+
+msgid "Correct invalid macros before exporting."
+msgstr ""
+
+msgid "Macros exported."
+msgstr ""
+
+msgid "Could not save macros."
+msgstr ""
+
+msgid "Invalid macro data on line %1."
+msgstr ""
+
+msgid "Choose how to handle duplicate keys."
+msgstr ""
+
+msgid "Macros changed. Preview the import again."
+msgstr ""
+
+msgid "Profiles"
+msgstr ""
+
+msgid "%1 changed (%2 → %3 entries)"
+msgstr ""
+
+msgid "%1 more entries"
+msgstr ""
+
+msgid "A profile with this name already exists."
+msgstr ""
+
+msgid "Another profile operation is in progress."
+msgstr ""
+
+msgid "Cannot read the current settings."
+msgstr ""
+
+msgid "Cannot read the profile catalog."
+msgstr ""
+
+msgid "Cannot save a recovery copy. No changes were made."
+msgstr ""
+
+msgid "Could not save the profile."
+msgstr ""
+
+msgid "Enter a profile name and check the configuration folder."
+msgstr ""
+
+msgid "Invalid profile."
+msgstr ""
+
+msgid "Profile applied."
+msgstr ""
+
+msgid "Profile switch failed. Previous settings restored."
+msgstr ""
+
+msgid "Resolve pending changes before saving a profile."
+msgstr ""
+
+msgid "Resolve pending changes before switching profiles."
+msgstr ""
+
+msgid "Restore the interrupted profile switch first."
+msgstr ""
+
+msgid "Settings changed. Preview the profile again."
+msgstr ""
+
+msgid "The recovery copy was kept. Retry recovery when Lotus is available."
+msgstr ""
+
+msgid "Apply profile"
+msgstr ""
+
+msgid "Compare"
+msgstr ""
+
+msgid "Create profile"
+msgstr ""
+
+msgid "Duplicate"
+msgstr ""
+
+msgid "No differences"
+msgstr ""
+
+msgid "Profile name"
+msgstr ""
+
+msgid "Profiles store saved settings and application rules. Include macros, the dictionary or the keymap only when needed."
+msgstr ""
+
+msgid "Rename"
+msgstr ""
+
+msgid "Restore previous settings"
+msgstr ""
+
+msgid "Review"
+msgstr ""
+
+msgid "Review changes"
+msgstr ""
+
+msgid "Review the previous settings before restoring them."
+msgstr ""
+
+msgid "Saved profiles"
+msgstr ""
+
+msgid "Unfinished profile switch"
+msgstr ""
+
+msgid "Writing or Programming"
+msgstr ""

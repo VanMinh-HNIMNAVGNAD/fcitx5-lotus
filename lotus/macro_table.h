@@ -17,6 +17,7 @@
 #ifndef _LOTUS_MACRO_TABLE_H_
 #define _LOTUS_MACRO_TABLE_H_
 
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -60,9 +61,22 @@ namespace lotus {
          */
         void set(std::string_view keyUtf8, std::string_view valueUtf8);
 
+        /** @brief Store an application override. An empty id denotes the global table. */
+        void setForApp(std::string_view app, std::string_view keyUtf8, std::string_view valueUtf8);
+
+        /** @brief Resolve an application override first, then the global key. */
+        [[nodiscard]] std::optional<std::u32string_view> getForApp(std::string_view app, std::u32string_view key) const;
+
+        /** @brief Test prefixes only in the application's own and global tables. */
+        [[nodiscard]] bool hasPrefixForApp(std::string_view app, std::u32string_view prefix) const;
+
+        /** @brief Check whether this application can use any macro. */
+        [[nodiscard]] bool emptyForApp(std::string_view app) const;
+
       private:
-        // Go: map[string]string, keyed by code points.
-        std::unordered_map<std::u32string, std::u32string> table_;
+        using Entries = std::unordered_map<std::u32string, std::u32string>;
+        Entries                                     table_;
+        std::map<std::string, Entries, std::less<>> scoped_;
     };
 
 } // namespace lotus

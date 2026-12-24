@@ -38,7 +38,7 @@ SettingsPage {
                 spacing: Style.spacingS
                 readonly property var preview: {
                     const draft = Backend.values
-                    return Backend.previewTyping(sample.text, method.currentValue)
+                    return Backend.previewTypingForApp(sample.text, method.currentValue, sampleApp.text)
                 }
 
                 StyledText {
@@ -66,6 +66,13 @@ SettingsPage {
                 }
 
                 DTextField {
+                    id: sampleApp
+                    Layout.fillWidth: true
+                    placeholderText: I18n.tr("Application ID for preview (optional)")
+                    maximumLength: 256
+                }
+
+                DTextField {
                     id: sample
                     Layout.fillWidth: true
                     maximumLength: 256
@@ -82,6 +89,53 @@ SettingsPage {
                     Layout.fillWidth: true
                     text: I18n.tr("Committed") + "  " + (parent.preview.committed || "—")
                     wrapMode: Text.Wrap
+                }
+            }
+        }
+    }
+
+    ColumnLayout {
+        Layout.fillWidth: true
+        visible: Backend.values.DeveloperMode !== undefined
+        spacing: Style.spacingS
+
+        SectionHeader {
+            title: I18n.tr("Developer Mode")
+            sectionId: "developer"
+        }
+
+        DCard {
+            Layout.fillWidth: true
+            pad: Style.spacingM
+            ColumnLayout {
+                width: parent.width
+                spacing: Style.spacingS
+
+                SettingRow {
+                    title: I18n.tr("Preserve code and addresses")
+                    subtitle: I18n.tr("Keep URLs, email addresses, paths and identifiers intact while typing Vietnamese comments.")
+                    DToggle {
+                        hideText: true
+                        checked: root.boolVal("DeveloperMode", false)
+                        onToggled: val => Backend.setValue("DeveloperMode", val)
+                    }
+                }
+
+                DTextField {
+                    Layout.fillWidth: true
+                    labelText: I18n.tr("Application IDs")
+                    supportingText: I18n.tr("Separate IDs with commas. Leave blank for all applications.")
+                    placeholderText: "code, org.kde.konsole"
+                    text: Backend.values.DeveloperApps || ""
+                    onTextEdited: Backend.setValue("DeveloperApps", text)
+                }
+
+                DTextField {
+                    Layout.fillWidth: true
+                    labelText: I18n.tr("Words to keep unchanged")
+                    supportingText: I18n.tr("Separate words with commas. Letter case is preserved.")
+                    text: Backend.values.DeveloperExceptions || ""
+                    onTextEdited: Backend.setValue("DeveloperExceptions", text)
                 }
             }
         }

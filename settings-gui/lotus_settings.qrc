@@ -87,11 +87,14 @@
         <file>qml/dialogs/AddWordDialog.qml</file>
         <file>qml/dialogs/MacroEditDialog.qml</file>
         <file>qml/components/DeliveryDiagnostics.qml</file>
+        <file>qml/dialogs/MacroTransferDialog.qml</file>
         <file>qml/pages/AboutPage.qml</file>
         <file>qml/pages/ApplicationsPage.qml</file>
         <file>qml/pages/BackupPage.qml</file>
         <file>qml/pages/DictionaryPage.qml</file>
         <file>qml/pages/GeneralPage.qml</file>
+        <file>qml/pages/OverviewPage.qml</file>
+        <file>qml/pages/ProfilesPage.qml</file>
         <file>qml/pages/KeymapPage.qml</file>
         <file>qml/pages/MacrosPage.qml</file>
         <file>qml/pages/ShortcutsPage.qml</file>

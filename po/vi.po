@@ -1409,3 +1409,303 @@ msgstr "Đang ghép"
 
 msgid "Committed"
 msgstr "Đã chốt"
+
+msgid "Overview"
+msgstr "Tổng quan"
+
+msgid "No data yet"
+msgstr "Chưa có dữ liệu"
+
+msgid "Unavailable"
+msgstr "Không khả dụng"
+
+msgid "Available"
+msgstr "Khả dụng"
+
+msgid "Session"
+msgstr "Phiên làm việc"
+
+msgid "Refresh"
+msgstr "Làm mới"
+
+msgid "Running"
+msgstr "Đang chạy"
+
+msgid "Stopped"
+msgstr "Đã dừng"
+
+msgid "Lotus addon"
+msgstr "Tiện ích Lotus"
+
+msgid "Display session"
+msgstr "Phiên đồ họa"
+
+msgid "Text replacement"
+msgstr "Thay chữ"
+
+msgid "Selected mode"
+msgstr "Chế độ đã chọn"
+
+msgid "Automatic"
+msgstr "Tự động"
+
+msgid "Active mode"
+msgstr "Chế độ đang dùng"
+
+msgid "Last replacement method"
+msgstr "Cơ chế thay chữ gần nhất"
+
+msgid "Used for the last replacement"
+msgstr "Đã dùng ở lần thay chữ gần nhất"
+
+msgid "Application ID for preview (optional)"
+msgstr "Mã ứng dụng để thử (không bắt buộc)"
+
+msgid "Developer Mode"
+msgstr "Chế độ lập trình"
+
+msgid "Preserve code and addresses"
+msgstr "Giữ nguyên mã nguồn và địa chỉ"
+
+msgid "Keep URLs, email addresses, paths and identifiers intact while typing Vietnamese comments."
+msgstr "Giữ nguyên URL, địa chỉ email, đường dẫn và định danh khi gõ chú thích tiếng Việt."
+
+msgid "Application IDs"
+msgstr "Mã ứng dụng"
+
+msgid "Separate IDs with commas. Leave blank for all applications."
+msgstr "Ngăn cách các mã bằng dấu phẩy. Để trống để áp dụng cho mọi ứng dụng."
+
+msgid "Words to keep unchanged"
+msgstr "Từ cần giữ nguyên"
+
+msgid "Separate words with commas. Letter case is preserved."
+msgstr "Ngăn cách các từ bằng dấu phẩy. Giữ nguyên chữ hoa và chữ thường."
+
+msgid "Fcitx5 is running, but Lotus settings are unavailable."
+msgstr "Fcitx5 đang chạy nhưng chưa truy cập được cài đặt Lotus."
+
+msgid "Restore the current word"
+msgstr "Khôi phục từ đang ghép"
+
+msgid "Restore word shortcut"
+msgstr "Phím khôi phục từ"
+
+msgid "Restore the original keys during preedit only. Committed text is left untouched."
+msgstr "Trả từ đang ghép về chuỗi phím ban đầu. Giữ nguyên văn bản đã chốt."
+
+msgid "Choose a restore shortcut other than Escape."
+msgstr "Chọn phím khôi phục khác Escape."
+
+msgid "The restore shortcut is already used by another action."
+msgstr "Phím khôi phục trùng với phím của thao tác khác."
+
+msgid "Group"
+msgstr "Nhóm"
+
+msgid "Application ID"
+msgstr "Mã ứng dụng"
+
+msgid "All applications"
+msgstr "Mọi ứng dụng"
+
+msgid "Optional group"
+msgstr "Nhóm (tùy chọn)"
+
+msgid "Application macros"
+msgstr "Macro theo ứng dụng"
+
+msgid "An application macro takes priority over a global macro with the same key."
+msgstr "Ưu tiên macro riêng của ứng dụng khi trùng khóa với macro chung."
+
+msgid "This key already exists in this scope."
+msgstr "Khóa này đã có trong phạm vi đã chọn."
+
+msgid "This addon cannot save application macros."
+msgstr "Phiên bản Lotus này chưa hỗ trợ lưu macro theo ứng dụng."
+
+msgid "Semicolon macros"
+msgstr "Macro có tiền tố dấu chấm phẩy"
+
+msgid "Expand keys such as ;mail at the start of a word."
+msgstr "Mở rộng các khóa như ;mail ở đầu từ."
+
+msgid "Manual selection"
+msgstr "Người dùng chọn thủ công"
+
+msgid "The requested input method is unavailable."
+msgstr "Phương thức nhập đã chọn không khả dụng."
+
+msgid "Waiting for the current word or replacement to finish."
+msgstr "Đang chờ kết thúc từ hoặc hoàn tất thay chữ."
+
+msgid "Previously stable in this session"
+msgstr "Chế độ đã hoạt động ổn định trong phiên này"
+
+msgid "The application supports preedit."
+msgstr "Ứng dụng hỗ trợ hiển thị từ đang ghép."
+
+msgid "The application supports surrounding text."
+msgstr "Ứng dụng hỗ trợ đọc văn bản quanh con trỏ."
+
+msgid "Verified delivery method"
+msgstr "Cơ chế gửi đã được xác minh"
+
+msgid "Preedit in the input panel"
+msgstr "Ghép từ trong bảng nhập liệu"
+
+msgid "Keys pass through unchanged."
+msgstr "Phím được chuyển tiếp nguyên trạng."
+
+msgid "Mode selection reason"
+msgstr "Lý do chọn chế độ"
+
+msgid "Import macros"
+msgstr "Nhập macro"
+
+msgid "Export macros"
+msgstr "Xuất macro"
+
+msgid "Keep both"
+msgstr "Giữ cả hai"
+
+msgid "Replace"
+msgstr "Thay thế"
+
+msgid "Skip"
+msgstr "Bỏ qua"
+
+msgid "Duplicate keys in the same application"
+msgstr "Khóa trùng trong cùng ứng dụng"
+
+msgid "Skip incoming duplicates"
+msgstr "Bỏ qua macro nhập trùng khóa"
+
+msgid "Keep both with a numeric suffix"
+msgstr "Giữ cả hai và thêm số vào cuối khóa mới"
+
+msgid "Replace existing macros"
+msgstr "Thay thế macro hiện có"
+
+msgid "Add to draft"
+msgstr "Thêm vào bản nháp"
+
+msgid "Choose a .csv or .json file."
+msgstr "Chọn tệp .csv hoặc .json."
+
+msgid "Correct invalid macros before exporting."
+msgstr "Sửa macro không hợp lệ trước khi xuất."
+
+msgid "Macros exported."
+msgstr "Đã xuất macro."
+
+msgid "Could not save macros."
+msgstr "Không lưu được macro."
+
+msgid "Invalid macro data on line %1."
+msgstr "Dữ liệu macro không hợp lệ ở dòng %1."
+
+msgid "Choose how to handle duplicate keys."
+msgstr "Chọn cách xử lý khóa trùng."
+
+msgid "Macros changed. Preview the import again."
+msgstr "Macro đã thay đổi. Hãy xem trước dữ liệu nhập lần nữa."
+
+msgid "Profiles"
+msgstr "Hồ sơ"
+
+msgid "%1 changed (%2 → %3 entries)"
+msgstr "%1 đã thay đổi (%2 → %3 mục)"
+
+msgid "%1 more entries"
+msgstr "%1 mục khác"
+
+msgid "A profile with this name already exists."
+msgstr "Đã có hồ sơ tên này."
+
+msgid "Another profile operation is in progress."
+msgstr "Đang có thao tác khác trên hồ sơ."
+
+msgid "Cannot read the current settings."
+msgstr "Không đọc được cài đặt hiện tại."
+
+msgid "Cannot read the profile catalog."
+msgstr "Không đọc được danh sách hồ sơ."
+
+msgid "Cannot save a recovery copy. No changes were made."
+msgstr "Không lưu được bản phục hồi. Cài đặt vẫn giữ nguyên."
+
+msgid "Could not save the profile."
+msgstr "Không lưu được hồ sơ."
+
+msgid "Enter a profile name and check the configuration folder."
+msgstr "Hãy nhập tên hồ sơ và kiểm tra thư mục cấu hình."
+
+msgid "Invalid profile."
+msgstr "Hồ sơ không hợp lệ."
+
+msgid "Profile applied."
+msgstr "Đã áp dụng hồ sơ."
+
+msgid "Profile switch failed. Previous settings restored."
+msgstr "Không chuyển được hồ sơ. Đã khôi phục cài đặt trước đó."
+
+msgid "Resolve pending changes before saving a profile."
+msgstr "Hãy lưu hoặc hủy thay đổi trước khi tạo hồ sơ."
+
+msgid "Resolve pending changes before switching profiles."
+msgstr "Hãy lưu hoặc hủy thay đổi trước khi chuyển hồ sơ."
+
+msgid "Restore the interrupted profile switch first."
+msgstr "Hãy khôi phục cài đặt trước lần chuyển hồ sơ bị gián đoạn."
+
+msgid "Settings changed. Preview the profile again."
+msgstr "Cài đặt đã thay đổi. Hãy xem lại hồ sơ."
+
+msgid "The recovery copy was kept. Retry recovery when Lotus is available."
+msgstr "Đã giữ lại bản phục hồi. Hãy thử khôi phục khi Lotus hoạt động trở lại."
+
+msgid "Apply profile"
+msgstr "Áp dụng hồ sơ"
+
+msgid "Compare"
+msgstr "So sánh"
+
+msgid "Create profile"
+msgstr "Tạo hồ sơ"
+
+msgid "Duplicate"
+msgstr "Nhân bản"
+
+msgid "No differences"
+msgstr "Không có khác biệt"
+
+msgid "Profile name"
+msgstr "Tên hồ sơ"
+
+msgid "Profiles store saved settings and application rules. Include macros, the dictionary or the keymap only when needed."
+msgstr "Hồ sơ chứa cài đặt đã lưu và quy tắc ứng dụng. Bạn có thể chọn thêm macro, từ điển hoặc sơ đồ phím."
+
+msgid "Rename"
+msgstr "Đổi tên"
+
+msgid "Restore previous settings"
+msgstr "Khôi phục cài đặt trước đó"
+
+msgid "Review"
+msgstr "Xem lại"
+
+msgid "Review changes"
+msgstr "Xem thay đổi"
+
+msgid "Review the previous settings before restoring them."
+msgstr "Xem lại cài đặt trước đó trước khi khôi phục."
+
+msgid "Saved profiles"
+msgstr "Hồ sơ đã lưu"
+
+msgid "Unfinished profile switch"
+msgstr "Chuyển hồ sơ bị gián đoạn"
+
+msgid "Writing or Programming"
+msgstr "Viết văn bản hoặc Lập trình"

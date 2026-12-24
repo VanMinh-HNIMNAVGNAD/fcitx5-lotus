@@ -12,7 +12,16 @@ set(LOTUS_SETTINGS_SOURCES
     cpp/dbus_client.cpp
     cpp/settings_backend.h
     cpp/settings_backend.cpp
+    cpp/settings-macros.cpp
+    cpp/settings-app-rules.cpp
+    cpp/settings-backup.h
+    cpp/settings-backup.cpp
+    cpp/settings-dictionary.h
+    cpp/settings-dictionary.cpp
     cpp/typing_preview.cpp
+    cpp/macro-file.cpp
+    cpp/macro-transfer.cpp
+    cpp/profiles.cpp
     lotus_settings.qrc
 )
 

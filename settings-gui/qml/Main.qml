@@ -25,6 +25,7 @@ ApplicationWindow {
     property bool _forceClose: false
 
     readonly property var pagesModel: [
+        { id: "overview", title: I18n.tr("Overview"), icon: "info", source: "pages/OverviewPage.qml" },
         { id: "general", title: I18n.tr("General"), icon: "preferences-system-symbolic", source: "pages/GeneralPage.qml" },
         { id: "typing", title: I18n.tr("Typing"), icon: "accessories-character-map-symbolic", source: "pages/TypingPage.qml" },
         { id: "shortcuts", title: I18n.tr("Shortcuts"), icon: "preferences-desktop-keyboard-shortcuts-symbolic", source: "pages/ShortcutsPage.qml" },
@@ -32,6 +33,7 @@ ApplicationWindow {
         { id: "macros", title: I18n.tr("Macros"), icon: "insert-text-symbolic", source: "pages/MacrosPage.qml" },
         { id: "dictionary", title: I18n.tr("Dictionary"), icon: "accessories-dictionary-symbolic", source: "pages/DictionaryPage.qml" },
         { id: "keymap", title: I18n.tr("Keymap"), icon: "input-keyboard-symbolic", source: "pages/KeymapPage.qml" },
+        { id: "profiles", title: I18n.tr("Profiles"), icon: "group", source: "pages/ProfilesPage.qml" },
         { id: "backup", title: I18n.tr("Backup"), icon: "document-save-symbolic", source: "pages/BackupPage.qml" },
         { id: "about", title: I18n.tr("About"), icon: "help-about-symbolic", source: "pages/AboutPage.qml" }
     ]

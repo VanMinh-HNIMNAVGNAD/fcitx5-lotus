@@ -116,6 +116,29 @@ SettingsPage {
                         onHotkeyCaptured: k => Backend.setValue("CycleModeKey", k)
                     }
                 }
+
+                SettingRow {
+                    visible: Backend.values.EnableRestoreWord !== undefined
+                    title: I18n.tr("Restore the current word")
+                    subtitle: I18n.tr("Restore the original keys during preedit only. Committed text is left untouched.")
+                    DToggle {
+                        hideText: true
+                        checked: Backend.values.EnableRestoreWord === true
+                        onToggled: val => Backend.setValue("EnableRestoreWord", val)
+                    }
+                }
+
+                SettingRow {
+                    visible: Backend.values.RestoreWordKey !== undefined
+                    title: I18n.tr("Restore word shortcut")
+                    HotkeyButton {
+                        hotkey: root.strVal("RestoreWordKey", "")
+                        allowSingleKey: false
+                        singleKeyOnly: false
+                        dialogTitle: I18n.tr("Restore word shortcut")
+                        onHotkeyCaptured: k => Backend.setValue("RestoreWordKey", k)
+                    }
+                }
             }
         }
     }

@@ -112,13 +112,252 @@ namespace lotus {
         macroTable_ = std::move(table);
     }
 
+    void KeyProcessor::setMacroApplication(std::string_view app) {
+        if (macroApp_ != app) {
+            macroApp_ = app;
+        }
+    }
+
     void KeyProcessor::setDictionary(std::shared_ptr<const Dictionary> dictionary) {
         dictionary_ = std::move(dictionary);
     }
 
+    void KeyProcessor::setDeveloperExceptions(std::shared_ptr<const Dictionary> exceptions) {
+        developerExceptions_ = std::move(exceptions);
+    }
+
+    std::optional<bool> KeyProcessor::processDeveloperKey(uint32_t keyVal, KeyStates states) {
+        const auto key = static_cast<char32_t>(keyVal);
+        // A rebuilt preedit has no trustworthy original keys. Leave that word alone.
+        if (rawKeys_.empty() && !preedit_.empty()) {
+            return std::nullopt;
+        }
+        if (!isValidState(states)) {
+            if (!preedit_.empty()) {
+                commitPreedit();
+            }
+            return false;
+        }
+        if (keyVal == kFcitxBackSpace) {
+            if (token_ == DeveloperToken::Text) {
+                return std::nullopt;
+            }
+            rawKeys_.pop_back();
+            token_ = developerToken(rawKeys_);
+            if (token_ == DeveloperToken::Text) {
+                // Removing the marker should restore the same preedit as typing just the prefix.
+                const auto prefix = std::exchange(rawKeys_, {});
+                engine_.reset();
+                preedit_.clear();
+                for (const auto ch : prefix) {
+                    processWordKey(ch, {});
+                }
+            } else {
+                updatePreedit(rawKeys_);
+            }
+            return true;
+        }
+        const bool printable = key >= U'!' && key <= U'~';
+        if (printable && (token_ == DeveloperToken::Text || continuesToken(token_, key) || key == U'@' || key == U'/' || key == U'\\')) {
+            // A long URL or identifier should not grow the candidate window without bound.
+            constexpr std::size_t kMaxToken = 256;
+            if (rawKeys_.size() >= kMaxToken) {
+                commit_ = withDelimiter(rawKeys_);
+                rawKeys_.clear();
+                delimited_ = false;
+                token_     = token_ == DeveloperToken::Text ? DeveloperToken::Identifier : token_;
+                engine_.reset();
+            }
+            rawKeys_.push_back(key);
+            if (rawKeys_ == U"//" || rawKeys_ == U"/*") {
+                // A leading comment marker does not make the following prose a path.
+                commitPreeditAndReset(rawKeys_);
+                return true;
+            }
+            if (token_ != DeveloperToken::Address) {
+                token_ = std::max(token_, developerToken(rawKeys_));
+            }
+            if (token_ != DeveloperToken::Text) {
+                engine_.reset();
+                updatePreedit(rawKeys_);
+                return true;
+            }
+            if (engine_.canProcessKey(key) || (options_.macroEnabled && key >= U'0' && key <= U'9')) {
+                return std::nullopt;
+            }
+            rawKeys_.pop_back();
+        }
+        if (rawKeys_.empty()) {
+            return std::nullopt;
+        }
+        return finishDeveloperWord(key);
+    }
+
+    std::optional<bool> KeyProcessor::finishDeveloperWord(char32_t key) {
+        const bool explicitRaw = developerExceptions_ && developerExceptions_->hasWord(case_map::toLower(rawKeys_));
+        if (token_ == DeveloperToken::Text && !explicitRaw && !developerKeyword(rawKeys_)) {
+            return std::nullopt;
+        }
+        std::u32string text      = rawKeys_;
+        const bool     wordBreak = utils::isWordBreakSymbol(key);
+        bool           expanded  = false;
+        if ((wordBreak || key == kFcitxTab) && options_.macroEnabled && !macroTableEmpty() && token_ != DeveloperToken::Address) {
+            if (const auto value = macroTable_->getForApp(macroApp_, text)) {
+                text     = expandMacro(text, *value);
+                expanded = true;
+            }
+        }
+        if (!expanded && token_ == DeveloperToken::Text && !explicitRaw) {
+            const auto vn = getProcessedString(toMask(Mode::VietnameseMode) | toMask(Mode::LowerCase));
+            if (dictionary_ && dictionary_->hasWord(vn)) {
+                return std::nullopt;
+            }
+        }
+        if (wordBreak) {
+            text.push_back(key);
+        }
+        commitPreeditAndReset(std::move(text));
+        return wordBreak || expanded;
+    }
+
+    std::optional<bool> KeyProcessor::processMacroPrefix(uint32_t keyVal, KeyStates states) {
+        const auto key     = static_cast<char32_t>(keyVal);
+        const bool enabled = options_.macroPrefix && options_.macroEnabled && !macroTableEmpty();
+        if (prefixedKeys_.empty()) {
+            if (!enabled || key != U';' || !preedit_.empty() || !isValidState(states) || !macroTable_->hasPrefixForApp(macroApp_, U";")) {
+                return std::nullopt;
+            }
+            prefixedKeys_ = U";";
+            updatePreedit(prefixedKeys_);
+            return true;
+        }
+        if (!isValidState(states)) {
+            commitPreedit();
+            return false;
+        }
+        if (keyVal == kFcitxBackSpace) {
+            prefixedKeys_.pop_back();
+            updatePreedit(prefixedKeys_);
+            return true;
+        }
+        const bool letterOrDigit = utils::isAlpha(key) || (key >= U'0' && key <= U'9');
+        if (enabled && letterOrDigit) {
+            prefixedKeys_.push_back(key);
+            if (macroTable_->hasPrefixForApp(macroApp_, prefixedKeys_)) {
+                updatePreedit(prefixedKeys_);
+                return true;
+            }
+            prefixedKeys_.pop_back();
+        } else if (enabled && (utils::isWordBreakSymbol(key) || keyVal == kFcitxTab)) {
+            if (const auto value = macroTable_->getForApp(macroApp_, prefixedKeys_)) {
+                auto text = expandMacro(prefixedKeys_, *value);
+                if (keyVal != kFcitxTab) {
+                    text.push_back(key);
+                }
+                commitPreeditAndReset(std::move(text));
+                return true;
+            }
+        }
+
+        // A near miss is an ordinary word that starts with a semicolon. Keep the
+        // delimiter in the preedit: committing it while the suffix is still being
+        // composed loses the suffix on delivery paths that reset after a commit.
+        const auto suffix  = prefixedKeys_.substr(1);
+        const bool restore = std::exchange(shouldRestoreKeyStrokes_, false);
+        reset();
+        delimited_ = true;
+        std::u32string committed;
+        const auto     feed = [&](uint32_t nextKey, KeyStates nextStates) {
+            const bool handled = processWordKey(nextKey, nextStates);
+            if (preedit_.empty() && std::exchange(delimited_, false)) {
+                // The key was rejected without a commit, so nothing emitted the delimiter.
+                commit_.insert(0, 1, U';');
+            }
+            committed += std::exchange(commit_, {});
+            return handled;
+        };
+        for (const auto ch : suffix) {
+            if (!feed(ch, {})) {
+                committed.push_back(ch);
+            }
+        }
+        shouldRestoreKeyStrokes_ = restore && !suffix.empty();
+        const bool handled       = feed(keyVal, states);
+        commit_                  = std::move(committed);
+        return handled;
+    }
+
+    std::u32string KeyProcessor::withDelimiter(std::u32string_view text) const {
+        std::u32string out(delimited_ ? U";" : U"");
+        out += text;
+        return out;
+    }
+
+    std::optional<std::u32string> KeyProcessor::getDelimitedMacroText() const {
+        if (!delimited_ || !options_.macroPrefix || !options_.macroEnabled || macroTableEmpty()) {
+            return std::nullopt;
+        }
+        // Raw keys first, like the live match. The composed text covers triggers with Vietnamese letters.
+        const auto raw = token_ != DeveloperToken::Text ? rawKeys_ : getProcessedString(toMask(Mode::EnglishMode) | toMask(Mode::FullText));
+        for (const auto& word : {raw, getProcessedString(toMask(Mode::PunctuationMode))}) {
+            const auto trigger = withDelimiter(word);
+            if (const auto value = macroTable_->getForApp(macroApp_, trigger)) {
+                return expandMacro(trigger, *value);
+            }
+        }
+        return std::nullopt;
+    }
+
+    bool KeyProcessor::processDelimitedKey(uint32_t keyVal, KeyStates states) {
+        const auto key      = static_cast<char32_t>(keyVal);
+        const bool digit    = key >= U'0' && key <= U'9';
+        const bool boundary = keyVal == kFcitxTab || (utils::isWordBreakSymbol(key) && !digit);
+        if (boundary && isValidState(states) && !shouldRestoreKeyStrokes_) {
+            if (auto text = getDelimitedMacroText()) {
+                if (keyVal != kFcitxTab) {
+                    text->push_back(key);
+                }
+                // The trigger includes the delimiter, so the expansion replaces it.
+                delimited_ = false;
+                commitPreeditAndReset(std::move(*text));
+                return true;
+            }
+        }
+        const bool handled = processWordKey(keyVal, states);
+        if (preedit_.empty() && commit_.empty()) {
+            // Backspace removed the last letter. Only the delimiter is left, so a trigger can start again.
+            delimited_    = false;
+            prefixedKeys_ = U";";
+            updatePreedit(prefixedKeys_);
+        }
+        return handled;
+    }
+
     bool KeyProcessor::processKey(uint32_t keyVal, KeyStates states) {
+        if (delimited_) {
+            return processDelimitedKey(keyVal, states);
+        }
+        if (!prefixedKeys_.empty() || (options_.macroPrefix && keyVal == U';' && !shouldRestoreKeyStrokes_)) {
+            if (const auto result = processMacroPrefix(keyVal, states)) {
+                updateLastKeyWithShift(keyVal, states);
+                return *result;
+            }
+        }
+        return processWordKey(keyVal, states);
+    }
+
+    bool KeyProcessor::processWordKey(uint32_t keyVal, KeyStates states) {
+        if ((options_.developerMode || token_ != DeveloperToken::Text) && !shouldRestoreKeyStrokes_) {
+            if (const auto result = processDeveloperKey(keyVal, states)) {
+                updateLastKeyWithShift(keyVal, states);
+                return *result;
+            }
+        }
         // Go defers updateLastKeyWithShift, so the bookkeeping runs on every return path.
         const bool accepted = preeditProcessKeyEvent(keyVal, states);
+        if (options_.developerMode && !rawKeys_.empty() && keyVal == kFcitxBackSpace) {
+            rawKeys_ = getProcessedString(toMask(Mode::EnglishMode) | toMask(Mode::FullText));
+        }
         updateLastKeyWithShift(keyVal, states);
         return accepted;
     }
@@ -225,7 +464,7 @@ namespace lotus {
         }
         if (utils::isWordBreakSymbol(keyRune)) {
             if (options_.macroEnabled && macroTable_ != nullptr) {
-                if (const auto macroVal = macroTable_->get(oldText)) {
+                if (const auto macroVal = macroTable_->getForApp(macroApp_, oldText)) {
                     engine_.reset();
                     std::u32string text = expandMacro(oldText, *macroVal);
                     text.push_back(keyRune);
@@ -263,7 +502,7 @@ namespace lotus {
             return std::nullopt;
         }
         const std::u32string text     = getProcessedString(toMask(Mode::PunctuationMode));
-        const auto           macroVal = macroTable_->get(text);
+        const auto           macroVal = macroTable_->getForApp(macroApp_, text);
         if (!macroVal.has_value()) {
             return std::nullopt;
         }
@@ -275,6 +514,12 @@ namespace lotus {
     }
 
     std::u32string KeyProcessor::getPreeditString() const {
+        if (!prefixedKeys_.empty()) {
+            return prefixedKeys_;
+        }
+        if (token_ != DeveloperToken::Text) {
+            return rawKeys_;
+        }
         if (shouldFallbackToEnglish(true)) {
             return getProcessedString(toMask(Mode::EnglishMode) | toMask(Mode::FullText));
         }
@@ -308,7 +553,7 @@ namespace lotus {
     }
 
     bool KeyProcessor::macroTableEmpty() const {
-        return macroTable_ == nullptr || macroTable_->empty();
+        return macroTable_ == nullptr || macroTable_->emptyForApp(macroApp_);
     }
 
     bool KeyProcessor::shouldRestoreBeforeDigit(char32_t digitRune) const {
@@ -322,7 +567,7 @@ namespace lotus {
         if (options_.macroEnabled && !macroTableEmpty()) {
             std::u32string candidate = getProcessedString(toMask(Mode::PunctuationMode));
             candidate.push_back(digitRune);
-            if (macroTable_->hasPrefix(candidate)) {
+            if (macroTable_->hasPrefixForApp(macroApp_, candidate)) {
                 return false;
             }
         }
@@ -481,7 +726,7 @@ namespace lotus {
     }
 
     void KeyProcessor::updatePreedit(std::u32string_view processedStr) {
-        std::u32string encodedStr = encodeText(processedStr);
+        std::u32string encodedStr = encodeText(withDelimiter(processedStr));
         if (encodedStr.empty()) {
             preedit_.clear();
             commit_.clear();
@@ -491,7 +736,12 @@ namespace lotus {
     }
 
     void KeyProcessor::commitPreeditAndReset(std::u32string text) {
-        commit_ = std::move(text);
+        rebuiltPreedit_ = false;
+        rawKeys_.clear();
+        prefixedKeys_.clear();
+        token_     = DeveloperToken::Text;
+        commit_    = text.empty() ? std::move(text) : withDelimiter(text);
+        delimited_ = false;
         preedit_.clear();
         engine_.reset();
     }
@@ -563,7 +813,7 @@ namespace lotus {
             return false;
         }
         if (options_.macroEnabled && !macroTableEmpty()) {
-            if (macroTable_->get(getProcessedString(toMask(Mode::PunctuationMode))).has_value()) {
+            if (macroTable_->getForApp(macroApp_, getProcessedString(toMask(Mode::PunctuationMode))).has_value()) {
                 return false;
             }
         }
@@ -588,11 +838,20 @@ namespace lotus {
 
     bool KeyProcessor::canProcessKey(uint32_t keyVal) const {
         const auto keyRune = static_cast<char32_t>(keyVal);
+        if (!prefixedKeys_.empty() && keyVal == kFcitxTab && options_.macroEnabled && !macroTableEmpty()) {
+            return macroTable_->getForApp(macroApp_, prefixedKeys_).has_value();
+        }
+        if (keyVal == kFcitxTab && getDelimitedMacroText().has_value()) {
+            return true;
+        }
+        if (token_ != DeveloperToken::Text && continuesToken(token_, keyRune)) {
+            return true;
+        }
         if (keyVal == kFcitxSpace || keyVal == kFcitxBackSpace || utils::isWordBreakSymbol(keyRune)) {
             return true;
         }
         if (keyVal == kFcitxTab && options_.macroEnabled && !macroTableEmpty() && !preedit_.empty()) {
-            if (macroTable_->get(getProcessedString(toMask(Mode::PunctuationMode))).has_value()) {
+            if (macroTable_->getForApp(macroApp_, getProcessedString(toMask(Mode::PunctuationMode))).has_value()) {
                 return true;
             }
         }
@@ -639,6 +898,20 @@ namespace lotus {
         return encodeText(std::exchange(commit_, std::u32string{}));
     }
 
+    bool KeyProcessor::restoreCurrentWord() {
+        if (preedit_.empty() || !prefixedKeys_.empty() || rebuiltPreedit_ || token_ != DeveloperToken::Text || !commit_.empty()) {
+            return false;
+        }
+        const auto raw = getProcessedString(toMask(Mode::EnglishMode) | toMask(Mode::FullText));
+        if (raw.empty() || encodeText(withDelimiter(raw)) == preedit_) {
+            return false;
+        }
+        engine_.restoreLastWord(false);
+        const auto before = preedit_;
+        updatePreedit(getPreeditString());
+        return before != preedit_;
+    }
+
     void KeyProcessor::commitPreedit() {
         commitPreeditAndReset(getPreeditString());
     }
@@ -648,6 +921,11 @@ namespace lotus {
     }
 
     void KeyProcessor::rebuildFromText(std::u32string_view text) {
+        rawKeys_.clear();
+        prefixedKeys_.clear();
+        delimited_      = false;
+        token_          = DeveloperToken::Text;
+        rebuiltPreedit_ = !text.empty();
         engine_.rebuildFromText(text);
         // Go stores the raw rendering here (EngineRebuildFromText does not encode it), unlike
         // updatePreedit which stores the charset encoded text.

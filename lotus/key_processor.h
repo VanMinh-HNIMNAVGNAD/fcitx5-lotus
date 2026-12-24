@@ -22,6 +22,7 @@
 #ifndef _LOTUS_KEY_PROCESSOR_H_
 #define _LOTUS_KEY_PROCESSOR_H_
 
+#include "developer-mode.h"
 #include "dictionary.h"
 #include "encoder.h"
 #include "engine.h"
@@ -91,6 +92,8 @@ namespace lotus {
         std::optional<BracketTransformMode> bracketTransform = std::nullopt; // "[ -> ơ, ] -> ư" mode
         std::string                         timeFormat       = "%H:%M";      // Format of the $TIME macro
         std::string                         dateFormat       = "%d/%m/%Y";   // Format of the $DATE macro
+        bool                                macroPrefix      = false;        // Recognize configured semicolon triggers
+        bool                                developerMode    = false;        // Protect addresses and code tokens
     };
 
     /**
@@ -160,11 +163,17 @@ namespace lotus {
          */
         void setMacroTable(std::shared_ptr<const MacroTable> table);
 
+        /** @brief Select the active macro scope. Empty restores global-only behavior. */
+        void setMacroApplication(std::string_view app);
+
         /**
          * @brief Shares a custom dictionary with this processor.
          * @param dictionary Dictionary, shared with the other input contexts (null disables the lookups).
          */
         void setDictionary(std::shared_ptr<const Dictionary> dictionary);
+
+        /** @brief Set explicit raw spelling exceptions, independent of the Vietnamese dictionary. */
+        void setDeveloperExceptions(std::shared_ptr<const Dictionary> exceptions);
 
         /**
          * @brief Processes one key event, like Go's preeditProcessKeyEvent.
@@ -204,6 +213,11 @@ namespace lotus {
          * @brief Commits the current preedit text, like Go's EngineCommitPreedit.
          */
         void commitPreedit();
+
+        /** @brief Restore raw keys for a live local composition without committing or deleting text.
+         *  @return True only if the displayed preedit changed.
+         */
+        bool restoreCurrentWord();
 
         /**
          * @brief Forgets the composition and the pending commit, like Go's ResetEngine.
@@ -393,13 +407,42 @@ namespace lotus {
          */
         [[nodiscard]] static std::string strftimePattern(std::string_view layout);
 
+        /** @brief Handle an opt-in semicolon prefix while it still matches a configured trigger. */
+        [[nodiscard]] std::optional<bool> processMacroPrefix(uint32_t keyVal, KeyStates states);
+
+        /** @brief Process a key of a word that follows a semicolon which matched no trigger. */
+        bool processDelimitedKey(uint32_t keyVal, KeyStates states);
+
+        /** @brief Process a key without the semicolon prefix layer. */
+        bool processWordKey(uint32_t keyVal, KeyStates states);
+
+        /** @brief Expand the pending semicolon word when it equals a configured trigger. */
+        [[nodiscard]] std::optional<std::u32string> getDelimitedMacroText() const;
+
+        /** @brief Prepend the pending semicolon, if any. */
+        [[nodiscard]] std::u32string withDelimiter(std::u32string_view text) const;
+
+        /** @brief Return a handled result or defer to the ordinary Vietnamese processor. */
+        [[nodiscard]] std::optional<bool> processDeveloperKey(uint32_t keyVal, KeyStates states);
+
+        /** @brief Resolve explicit exceptions, keywords and macros at a boundary. */
+        [[nodiscard]] std::optional<bool> finishDeveloperWord(char32_t key);
+
+        std::shared_ptr<const Dictionary> developerExceptions_;
+        std::u32string                    rawKeys_;
+        std::u32string                    prefixedKeys_;      // Raw keys that still match a semicolon trigger
+        bool                              delimited_ = false; // The current word follows a semicolon that matched no trigger
+        DeveloperToken                    token_     = DeveloperToken::Text;
+
         // Go: the FcitxBambooEngine fields.
         Engine                            engine_;
         Options                           options_;
         std::shared_ptr<const MacroTable> macroTable_;
+        std::string                       macroApp_;
         std::shared_ptr<const Dictionary> dictionary_;
         std::u32string                    preedit_;
         std::u32string                    commit_;
+        bool                              rebuiltPreedit_          = false;
         bool                              lastKeyWithShift_        = false;
         bool                              shouldRestoreKeyStrokes_ = false;
     };

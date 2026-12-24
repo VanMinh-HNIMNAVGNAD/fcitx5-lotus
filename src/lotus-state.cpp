@@ -311,6 +311,10 @@ namespace fcitx {
             engine_.autoSession().success(*autoKey_, LotusMode::Preedit, DeliveryRoute::None);
         }
         ic_.inputPanel().reset();
+        showPreedit();
+    }
+
+    void LotusState::showPreedit() {
         const std::u32string preeditText = pullPreeditString();
         if (!preeditText.empty()) {
             Text text = lotus::fcitx_text::toText(preeditText);
@@ -321,6 +325,17 @@ namespace fcitx {
         }
         ic_.updatePreedit();
         ic_.updateUserInterface(UserInterfaceComponent::InputPanel);
+    }
+
+    bool LotusState::composingPreedit() const {
+        return currentMode() == LotusMode::Preedit && lotusEngine_ && !lotusEngine_->preedit().empty();
+    }
+
+    void LotusState::restoreWord() {
+        if (lotusEngine_->restoreCurrentWord()) {
+            ic_.inputPanel().reset();
+            showPreedit();
+        }
     }
 
     void LotusState::updateEmojiPageStatus(CommonCandidateList* commonList) {

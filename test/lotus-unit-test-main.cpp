@@ -26,6 +26,11 @@ int run_macro_dictionary();
 int run_key_processor();
 int run_golden_smoke();
 int run_numeric_macro_case();
+int run_developer_mode();
+int run_restore_word();
+int run_macro_file();
+int run_prefix_macros();
+int run_scoped_macros();
 
 int main(int argc, char** argv) {
     struct Test {
@@ -48,6 +53,11 @@ int main(int argc, char** argv) {
         Test{.name = "key_processor", .fn = run_key_processor},
         Test{.name = "golden_smoke", .fn = run_golden_smoke},
         Test{.name = "numeric_macro_case", .fn = run_numeric_macro_case},
+        Test{.name = "developer_mode", .fn = run_developer_mode},
+        Test{.name = "restore_word", .fn = run_restore_word},
+        Test{.name = "macro_file", .fn = run_macro_file},
+        Test{.name = "prefix_macros", .fn = run_prefix_macros},
+        Test{.name = "scoped_macros", .fn = run_scoped_macros},
     };
 
     const std::span<char* const> args(argv, static_cast<std::size_t>(argc));

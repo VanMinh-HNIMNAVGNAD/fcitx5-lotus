@@ -8,6 +8,8 @@
 #define LOTUS_SETTINGS_DBUS_CLIENT_H
 
 #include <QDBusInterface>
+#include <QDBusPendingCallWatcher>
+#include <QDBusServiceWatcher>
 #include <QString>
 #include <QVariantList>
 #include <QVariantMap>
@@ -33,14 +35,28 @@ class LotusDBusClient {
 
     LotusDBusClient();
 
-    [[nodiscard]] bool isConnected() const;
-    bool               reconnect();
+    /** @brief Monitor controller ownership without activating Fcitx. */
+    static void watchController(QDBusServiceWatcher& watcher);
+    /** @brief Return an invalid value when the bus itself is unavailable. */
+    [[nodiscard]] static QVariant controllerRunning();
+    /** @brief Request v1 status asynchronously without starting an inactive service. */
+    [[nodiscard]] static QDBusPendingCall requestStatus();
+    /** @brief Return only recognized fields with their exact v1 wire types. */
+    [[nodiscard]] static QVariantMap decodeStatus(const QDBusPendingCall& call);
 
-    ConfigData         getConfig();
-    bool               setConfig(const QVariantMap& values);
-    bool               saveValues(const QVariantMap& updates);
-    ListData           getSubConfigList(const QString& subPath, const QString& rootKey);
-    bool               setSubConfigList(const QString& subPath, const QString& rootKey, const QVariantList& items);
+    /** @brief Return sanitized v1 counters or an empty string on failure. */
+    [[nodiscard]] static QString readDiagnostics();
+    /** @brief Clear the current service session's counters. */
+    [[nodiscard]] static bool clearDiagnostics();
+
+    [[nodiscard]] bool        isConnected() const;
+    bool                      reconnect();
+
+    ConfigData                getConfig();
+    bool                      setConfig(const QVariantMap& values);
+    bool                      saveValues(const QVariantMap& updates);
+    ListData                  getSubConfigList(const QString& subPath, const QString& rootKey);
+    bool                      setSubConfigList(const QString& subPath, const QString& rootKey, const QVariantList& items);
 
   private:
     ConfigData                      fetchRawConfig(const QString& uri);

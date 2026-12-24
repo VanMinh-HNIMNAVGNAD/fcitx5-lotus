@@ -7,27 +7,22 @@
 #include "settings_backend.h"
 
 #include "i18n_bridge.h"
-#include "lotus-mode.h"
+#include "settings-backup.h"
+#include "settings-dictionary.h"
 
 #include <data/input_method_data.h>
 
 #include <QDateTime>
-#include <QDir>
 #include <QFile>
 #include <QFileInfo>
-#include <QIcon>
-#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QKeySequence>
 #include <QMetaObject>
 #include <QProcess>
 #include <QRunnable>
-#include <QSaveFile>
 #include <QSet>
-#include <QStringDecoder>
 #include <QSysInfo>
-#include <QTextStream>
 #include <QThreadPool>
 #include <QUrl>
 
@@ -38,88 +33,14 @@
 #include <unistd.h>
 #include <utility>
 
-#ifndef DICTIONARY_PATH
-#define DICTIONARY_PATH "/usr/share/fcitx5/lotus/vietnamese.cm.dict"
-#endif
+using lotus::settings::kBackupLists;
+using lotus::settings::kMaxDelayMs;
+using lotus::settings::localDictPath;
+using lotus::settings::resolveLocalFilePath;
+using lotus::settings::writeRawTextAtomic;
 
 namespace {
-    constexpr int kMaxDelayMs        = 1000;
     constexpr int kResetPreviewCount = 4;
-
-    struct BackupList {
-        const char* id;
-        const char* path;
-        const char* root;
-        const char* title;
-    };
-    constexpr std::array kBackupLists{
-        BackupList{"rules", "app_rules", "Rules", "Application Rules"},
-        BackupList{"macros", "lotus-macro", "Macro", "Macros"},
-        BackupList{"keymaps", "custom_keymap", "CustomKeymap", "Custom Keymap"},
-    };
-
-    bool supportedBackup(const QJsonObject& obj) {
-        if (!obj.contains(QStringLiteral("meta"))) {
-            return obj.size() == 1 && obj.contains(QStringLiteral("dictionary"));
-        }
-        const auto meta = obj.value(QStringLiteral("meta")).toObject();
-        return meta.value(QStringLiteral("version")).toInt() == 2 &&
-            (!meta.contains(QStringLiteral("app")) || meta.value(QStringLiteral("app")).toString() == QLatin1String("fcitx5-lotus"));
-    }
-
-    bool decodeDictionary(const QJsonValue& value, QStringList& words) {
-        if (!value.isArray() && !value.isString()) {
-            return false;
-        }
-        const auto lines = value.isString() ? QJsonArray::fromStringList(value.toString().split(QLatin1Char('\n'))) : value.toArray();
-        for (const auto& line : lines) {
-            if (!line.isString()) {
-                return false;
-            }
-            const auto word = line.toString().trimmed();
-            if (word.isEmpty() || word.startsWith(QLatin1Char('#'))) {
-                continue;
-            }
-            if (!SettingsBackend::isValidWord(word)) {
-                return false;
-            }
-            words.append(word);
-        }
-        return true;
-    }
-
-    bool validList(const BackupList& section, const QJsonValue& value) {
-        if (!value.isArray()) {
-            return false;
-        }
-        const auto id   = QLatin1String(section.id);
-        const auto rows = value.toArray();
-        for (const auto& row : rows) {
-            const auto fields = row.toObject();
-            if (id == QLatin1String("rules")) {
-                if (fields.value(QStringLiteral("App")).toString().trimmed().isEmpty() || !fields.contains(QStringLiteral("Mode"))) {
-                    return false;
-                }
-                for (auto key : {"Mode", "CommitInterval", "BackspaceInterval", "PostDelay"}) {
-                    const auto field = fields.value(QLatin1String(key));
-                    if (field.isUndefined()) {
-                        continue;
-                    }
-                    bool      ok     = false;
-                    const int number = field.toVariant().toString().toInt(&ok);
-                    if (!ok || number < 0 || number > (QLatin1String(key) == QLatin1String("Mode") ? 7 : kMaxDelayMs)) {
-                        return false;
-                    }
-                }
-            } else {
-                const QString key = fields.value(QStringLiteral("Key")).toString();
-                if (key.trimmed().isEmpty() || !fields.value(QStringLiteral("Value")).isString() || (id == QLatin1String("macros") && !SettingsBackend::isValidMacroKey(key))) {
-                    return false;
-                }
-            }
-        }
-        return true;
-    }
 
     struct KeyValuePair {
         const char* key;
@@ -175,15 +96,6 @@ namespace {
         return fallback;
     }
 
-    int asInt(const QVariant& val, int fallback = 0) {
-        if (!val.isValid() || val.isNull()) {
-            return fallback;
-        }
-        bool      ok     = false;
-        const int parsed = val.toInt(&ok);
-        return ok ? parsed : fallback;
-    }
-
     QString extractHotkeyString(const QVariant& val, const QString& fallback = QString()) {
         if (!val.isValid() || val.isNull()) {
             return fallback;
@@ -206,103 +118,6 @@ namespace {
             return list.isEmpty() ? QString() : list.constFirst().toString();
         }
         return val.toString();
-    }
-
-    int normalizeAppMode(int mode) {
-        return fcitx::modeToInt(fcitx::intToMode(mode));
-    }
-
-    QString resolveLocalFilePath(const QString& fileUrlOrPath) {
-        if (fileUrlOrPath.isEmpty()) {
-            return {};
-        }
-        const QUrl url(fileUrlOrPath);
-        if (url.isLocalFile()) {
-            return url.toLocalFile();
-        }
-        return fileUrlOrPath;
-    }
-
-    QString localDictPath() {
-        QString xdgDataHome = qEnvironmentVariable("XDG_DATA_HOME");
-        if (xdgDataHome.isEmpty()) {
-            xdgDataHome = QDir::home().filePath(QStringLiteral(".local/share"));
-        }
-        return QDir(xdgDataHome).filePath(QStringLiteral("fcitx5/lotus/vietnamese.cm.dict"));
-    }
-
-    QString globalDictPath() {
-        const QStringList candidates = {
-            QStringLiteral(DICTIONARY_PATH),
-            QStringLiteral("/usr/share/fcitx5/lotus/vietnamese.cm.dict"),
-            QStringLiteral("/usr/local/share/fcitx5/lotus/vietnamese.cm.dict"),
-        };
-        for (const QString& path : candidates) {
-            if (QFileInfo::exists(path)) {
-                return path;
-            }
-        }
-        return candidates.constFirst();
-    }
-
-    bool readDictFile(const QString& path, QStringList& outWords) {
-        outWords.clear();
-        QFile file(path);
-        if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
-            return false;
-        }
-        const QByteArray raw = file.readAll();
-        QStringDecoder   decoder(QStringDecoder::Utf8, QStringDecoder::Flag::Stateless);
-        const QString    decoded = decoder.decode(raw);
-        if (file.error() != QFileDevice::NoError || decoder.hasError()) {
-            return false;
-        }
-        const QStringList lines = decoded.split(QLatin1Char('\n'));
-        for (const QString& line : lines) {
-            const QString word = line.trimmed();
-            if (!word.isEmpty() && !word.startsWith(QLatin1Char('#'))) {
-                outWords.append(word);
-            }
-        }
-        return true;
-    }
-
-    bool writeDictFileAtomic(const QString& path, const QStringList& words) {
-        const QFileInfo fi(path);
-        QDir().mkpath(fi.absolutePath());
-        QSaveFile file(path);
-        if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
-            return false;
-        }
-        for (const QString& raw : words) {
-            const QString w = raw.trimmed();
-            if (!w.isEmpty()) {
-                const QByteArray line = w.toUtf8() + '\n';
-                if (file.write(line) != line.size()) {
-                    return false;
-                }
-            }
-        }
-        return file.commit();
-    }
-
-    bool writeRawTextAtomic(const QString& path, const QByteArray& utf8Content) {
-        const QFileInfo fi(path);
-        QDir().mkpath(fi.absolutePath());
-        QSaveFile file(path);
-        if (!file.open(QIODevice::WriteOnly)) {
-            return false;
-        }
-        if (file.write(utf8Content) != utf8Content.size()) {
-            file.cancelWriting();
-            return false;
-        }
-        return file.commit();
-    }
-
-    QStringList sortedWordCopy(QStringList list) {
-        std::ranges::sort(list);
-        return list;
     }
 
     const QHash<QString, QString>& hotkeySymMap() {
@@ -492,21 +307,6 @@ namespace {
         return QKeySequence(qtKey).toString();
     }
 
-    void sortAppRules(QVariantList& rules) {
-        std::ranges::sort(rules, [](const QVariant& a, const QVariant& b) {
-            return a.toMap().value(QStringLiteral("app")).toString().toLower() < b.toMap().value(QStringLiteral("app")).toString().toLower();
-        });
-    }
-
-    void sortMacros(QVariantList& macros) {
-        std::ranges::sort(macros, [](const QVariant& a, const QVariant& b) {
-            const QString ka  = a.toMap().value(QStringLiteral("key")).toString();
-            const QString kb  = b.toMap().value(QStringLiteral("key")).toString();
-            const int     cmp = QString::compare(ka, kb, Qt::CaseInsensitive);
-            return (cmp != 0) ? (cmp < 0) : (ka < kb);
-        });
-    }
-
     QString currentUserName() {
         QString user = qEnvironmentVariable("USER");
         if (!user.isEmpty()) {
@@ -583,6 +383,10 @@ namespace {
 } // namespace
 
 SettingsBackend::SettingsBackend(I18nBridge* i18n, QObject* parent) : QObject(parent), i18n_(i18n) {
+    LotusDBusClient::watchController(controllerWatcher_);
+    connect(&controllerWatcher_, &QDBusServiceWatcher::serviceOwnerChanged, this, [this](const QString&, const QString&, const QString&) { retryConnection(); });
+    connect(this, &SettingsBackend::stateChanged, this, &SettingsBackend::runtimeStatusChanged);
+    controllerRunning_ = LotusDBusClient::controllerRunning();
     scanDesktopEntries();
     applyLoadedConfig(dbusClient_.getConfig());
 }
@@ -610,6 +414,47 @@ QString SettingsBackend::translate(const QString& text) const {
         return i18n_->tr(text);
     }
     return I18nBridge::lookup(text);
+}
+
+QVariantMap SettingsBackend::runtimeStatus() const {
+    QVariantMap status = deliveryStatus_;
+    if (controllerRunning_.isValid()) {
+        status.insert(QStringLiteral("fcitx"), controllerRunning_);
+    }
+    const auto session = qEnvironmentVariable("XDG_SESSION_TYPE").toLower();
+    if (session == QLatin1String("wayland") || (session.isEmpty() && !qEnvironmentVariableIsEmpty("WAYLAND_DISPLAY"))) {
+        status.insert(QStringLiteral("session"), QStringLiteral("Wayland"));
+    } else if (session == QLatin1String("x11") || (session.isEmpty() && !qEnvironmentVariableIsEmpty("DISPLAY"))) {
+        status.insert(QStringLiteral("session"), QStringLiteral("X11"));
+    }
+    if (!fcitxOffline_) {
+        status.insert(QStringLiteral("savedMode"), initialValues_.value(QStringLiteral("Mode")));
+    }
+    return status;
+}
+
+void SettingsBackend::refreshStatus() {
+    if (fcitxOffline_) {
+        retryConnection();
+    } else {
+        pollStatus();
+    }
+}
+
+void SettingsBackend::pollStatus() {
+    if (statusRequest_) {
+        return;
+    }
+    statusRequest_ = std::make_unique<QDBusPendingCallWatcher>(LotusDBusClient::requestStatus());
+    connect(statusRequest_.get(), &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher* request) {
+        auto status = LotusDBusClient::decodeStatus(*request);
+        statusRequest_.release()->deleteLater();
+        if (status != deliveryStatus_) {
+            deliveryStatus_ = std::move(status);
+            emit runtimeStatusChanged();
+        }
+        emit statusPollFinished();
+    });
 }
 
 bool SettingsBackend::fcitxOffline() const {
@@ -640,22 +485,6 @@ QVariantList SettingsBackend::modeList() const {
     return modeList_;
 }
 
-QVariantList SettingsBackend::appRules() const {
-    return appRules_;
-}
-
-QVariantList SettingsBackend::macros() const {
-    return macros_;
-}
-
-QVariantList SettingsBackend::dictionaryWords() const {
-    return cachedDictionaryWords_;
-}
-
-int SettingsBackend::totalWordCount() const {
-    return static_cast<int>(dictionaryWords_.size());
-}
-
 QVariantList SettingsBackend::keymapBindings() const {
     return keymapBindings_;
 }
@@ -669,6 +498,9 @@ QVariantList SettingsBackend::bambooActions() const {
 }
 
 void SettingsBackend::retryConnection() {
+    statusRequest_.reset();
+    deliveryStatus_.clear();
+    controllerRunning_ = LotusDBusClient::controllerRunning();
     dbusClient_.reconnect();
     const LotusDBusClient::ConfigData cfg = dbusClient_.getConfig();
     if (!dbusClient_.isConnected() || !cfg.ok) {
@@ -678,6 +510,7 @@ void SettingsBackend::retryConnection() {
     }
 
     applyLoadedConfig(cfg);
+    pollStatus();
     emit stateChanged();
 }
 
@@ -759,6 +592,15 @@ QVariant SettingsBackend::defaultTypedValue(const QString& key) const {
     return normalizeConfigValue(key, metaIt->defaultValue);
 }
 
+int SettingsBackend::asInt(const QVariant& val, int fallback) {
+    if (!val.isValid() || val.isNull()) {
+        return fallback;
+    }
+    bool      ok     = false;
+    const int parsed = val.toInt(&ok);
+    return ok ? parsed : fallback;
+}
+
 QVariant SettingsBackend::normalizeConfigValue(const QString& key, const QVariant& raw) const {
     const auto metaIt = metadata_.constFind(key);
     if (metaIt == metadata_.cend()) {
@@ -816,73 +658,6 @@ void SettingsBackend::populateValuesFromConfig(const QVariantMap& rawValues) {
         }
     }
     initialValues_ = values_;
-}
-
-void SettingsBackend::loadAppRules(const QVariantList& items) {
-    appRules_.clear();
-    for (const QVariant& itemVar : items) {
-        const QVariantMap item = itemVar.toMap();
-        const QString     app  = item.value(QStringLiteral("App")).toString().trimmed();
-        if (app.isEmpty()) {
-            continue;
-        }
-        const int mode      = normalizeAppMode(asInt(item.value(QStringLiteral("Mode")), fcitx::modeToInt(fcitx::LotusMode::Smooth)));
-        const int commit    = std::clamp(asInt(item.value(QStringLiteral("CommitInterval")), 0), 0, kMaxDelayMs);
-        const int backspace = std::clamp(asInt(item.value(QStringLiteral("BackspaceInterval")), 0), 0, kMaxDelayMs);
-        const int post      = std::clamp(asInt(item.value(QStringLiteral("PostDelay")), 0), 0, kMaxDelayMs);
-
-        appRules_.append(QVariantMap{
-            {QStringLiteral("app"), app},
-            {QStringLiteral("displayName"), resolveAppDisplayName(app)},
-            {QStringLiteral("iconName"), resolveAppIconName(app)},
-            {QStringLiteral("mode"), mode},
-            {QStringLiteral("commit"), commit},
-            {QStringLiteral("backspace"), backspace},
-            {QStringLiteral("post"), post},
-        });
-    }
-    sortAppRules(appRules_);
-    initialAppRules_ = appRules_;
-}
-
-void SettingsBackend::loadMacros(const QVariantList& items) {
-    macros_.clear();
-    for (const QVariant& itemVar : items) {
-        const QVariantMap item = itemVar.toMap();
-        const QString     key  = item.value(QStringLiteral("Key")).toString().trimmed();
-        const QString     val  = item.value(QStringLiteral("Value")).toString();
-        if (key.isEmpty()) {
-            continue;
-        }
-        macros_.append(QVariantMap{
-            {QStringLiteral("key"), key},
-            {QStringLiteral("value"), val},
-            {QStringLiteral("invalid"), !isValidMacroKey(key)},
-        });
-    }
-    sortMacros(macros_);
-    initialMacros_ = macros_;
-}
-
-void SettingsBackend::loadDictionary() {
-    dictResetPending_ = false;
-    dictLoadFailed_   = false;
-    globalDictionaryWords_.clear();
-    const QString gPath = globalDictPath();
-    if (QFileInfo::exists(gPath)) {
-        readDictFile(gPath, globalDictionaryWords_);
-    }
-
-    dictionaryWords_.clear();
-    const QString lPath      = localDictPath();
-    const QString pathToRead = QFileInfo::exists(lPath) ? lPath : gPath;
-    if (QFileInfo::exists(pathToRead) && !readDictFile(pathToRead, dictionaryWords_)) {
-        dictLoadFailed_ = true;
-        dictionaryWords_.clear();
-    }
-
-    initialDictionaryWords_ = dictionaryWords_;
-    rebuildCachedDictionaryWords();
 }
 
 void SettingsBackend::loadKeymaps(const QVariantList& items) {
@@ -1033,14 +808,6 @@ void SettingsBackend::rebuildModeList() {
     }
 }
 
-void SettingsBackend::updateDictionaryState() {
-    previewDictionary_.reset();
-    const auto sorted   = sortedWordCopy(dictionaryWords_);
-    dictDirtyInitial_   = dictResetPending_ || sorted != sortedWordCopy(initialDictionaryWords_);
-    dictDirtyDefault_   = QFileInfo::exists(localDictPath()) || (sorted != sortedWordCopy(globalDictionaryWords_));
-    dictHasInvalidWord_ = std::ranges::any_of(dictionaryWords_, [](const QString& w) { return !isValidWord(w); });
-}
-
 void SettingsBackend::recomputeDerivedState() {
     hasUnsavedChanges_ = dictSyncPending_ || (values_ != initialValues_) || (appRules_ != initialAppRules_) || (macros_ != initialMacros_) || dictDirtyInitial_ ||
         (keymapBindings_ != initialKeymapBindings_);
@@ -1057,6 +824,16 @@ void SettingsBackend::recomputeDerivedState() {
                 msg.replace(QStringLiteral("{}"), sc);
                 errors.append(msg);
             }
+        }
+    }
+
+    if (values_.value(QStringLiteral("EnableRestoreWord")).toBool()) {
+        const auto restore = prettyHotkeyParts(values_.value(QStringLiteral("RestoreWordKey")).toString());
+        if (restore.isEmpty() || restore.contains(QStringLiteral("Esc"), Qt::CaseInsensitive)) {
+            errors.append(translate("Choose a restore shortcut other than Escape."));
+        } else if (restore == prettyHotkeyParts(values_.value(QStringLiteral("ModeMenuKey")).toString()) ||
+                   restore == prettyHotkeyParts(values_.value(QStringLiteral("CycleModeKey")).toString())) {
+            errors.append(translate("The restore shortcut is already used by another action."));
         }
     }
 
@@ -1091,26 +868,6 @@ void SettingsBackend::setValue(const QString& key, const QVariant& val) {
     }
     recomputeDerivedState();
     emit stateChanged();
-}
-
-QVariantList SettingsBackend::getAppModeOptions() const {
-    QVariantList out;
-    const auto   metaIt = metadata_.constFind(QStringLiteral("Mode"));
-    if (metaIt == metadata_.cend()) {
-        return out;
-    }
-    const QVariantMap enumMap  = metaIt->extra.value(QStringLiteral("Enum")).toMap();
-    const QVariantMap enumI18n = metaIt->extra.value(QStringLiteral("EnumI18n")).toMap();
-    QStringList       idxKeys  = enumMap.keys();
-    std::ranges::sort(idxKeys, [](const QString& a, const QString& b) { return a.toInt() < b.toInt(); });
-    for (const QString& idxKey : std::as_const(idxKeys)) {
-        const auto mode = static_cast<fcitx::LotusMode>(idxKey.toInt());
-        out.append(QVariantMap{
-            {QStringLiteral("value"), fcitx::modeToInt(mode)},
-            {QStringLiteral("label"), enumI18n.value(idxKey, enumMap.value(idxKey)).toString()},
-        });
-    }
-    return out;
 }
 
 QString SettingsBackend::optionTitle(const QString& key) const {
@@ -1223,48 +980,12 @@ bool SettingsBackend::applyAll() {
 
     QStringList savedSections;
 
-    if (appRules_ != initialAppRules_) {
-        QVariantList payload;
-        payload.reserve(appRules_.size());
-        for (const QVariant& itemVar : std::as_const(appRules_)) {
-            const QVariantMap rule = itemVar.toMap();
-            payload.append(QVariantMap{
-                {QStringLiteral("App"), rule.value(QStringLiteral("app")).toString()},
-                {QStringLiteral("Mode"), QString::number(rule.value(QStringLiteral("mode")).toInt())},
-                {QStringLiteral("CommitInterval"), QString::number(rule.value(QStringLiteral("commit")).toInt())},
-                {QStringLiteral("BackspaceInterval"), QString::number(rule.value(QStringLiteral("backspace")).toInt())},
-                {QStringLiteral("PostDelay"), QString::number(rule.value(QStringLiteral("post")).toInt())},
-            });
-        }
-        if (!dbusClient_.setSubConfigList(QStringLiteral("app_rules"), QStringLiteral("Rules"), payload)) {
-            fcitxOffline_ = !dbusClient_.isConnected();
-            emit stateChanged();
-            emit toastRequested(
-                translate("Failed to save Application Rules. Saved: %1").arg(savedSections.isEmpty() ? translate("None") : savedSections.join(QStringLiteral(", "))));
-            return false;
-        }
-        savedSections.append(translate("Application Rules"));
-        initialAppRules_ = appRules_;
+    if (!saveAppRules(savedSections)) {
+        return false;
     }
 
-    if (macros_ != initialMacros_) {
-        QVariantList payload;
-        payload.reserve(macros_.size());
-        for (const QVariant& itemVar : std::as_const(macros_)) {
-            const QVariantMap m = itemVar.toMap();
-            payload.append(QVariantMap{
-                {QStringLiteral("Key"), m.value(QStringLiteral("key")).toString()},
-                {QStringLiteral("Value"), m.value(QStringLiteral("value")).toString()},
-            });
-        }
-        if (!dbusClient_.setSubConfigList(QStringLiteral("lotus-macro"), QStringLiteral("Macro"), payload)) {
-            fcitxOffline_ = !dbusClient_.isConnected();
-            emit stateChanged();
-            emit toastRequested(translate("Failed to save Macros. Saved: %1").arg(savedSections.isEmpty() ? translate("None") : savedSections.join(QStringLiteral(", "))));
-            return false;
-        }
-        savedSections.append(translate("Macros"));
-        initialMacros_ = macros_;
+    if (!saveMacros(savedSections)) {
+        return false;
     }
 
     if (keymapBindings_ != initialKeymapBindings_) {
@@ -1325,29 +1046,6 @@ bool SettingsBackend::applyAll() {
     return true;
 }
 
-// The addon reads this file synchronously inside SetConfig. Track the disk
-// baseline separately from acknowledgement so a retry need not rewrite it.
-bool SettingsBackend::saveDictionary(const QStringList& words) {
-    if (!std::ranges::all_of(words, isValidWord)) {
-        return false;
-    }
-    const QString path = localDictPath();
-    if (sortedWordCopy(words) == sortedWordCopy(globalDictionaryWords_)) {
-        if (QFileInfo::exists(path) && !QFile::remove(path)) {
-            return false;
-        }
-    } else if (!writeDictFileAtomic(path, words)) {
-        return false;
-    }
-    dictionaryWords_        = words;
-    initialDictionaryWords_ = words;
-    dictResetPending_       = false;
-    dictLoadFailed_         = false;
-    dictSyncPending_        = true;
-    rebuildCachedDictionaryWords();
-    return true;
-}
-
 bool SettingsBackend::syncConfig(const QVariantMap& config) {
     if (!dbusClient_.setConfig(config)) {
         fcitxOffline_ = !dbusClient_.isConnected();
@@ -1357,16 +1055,9 @@ bool SettingsBackend::syncConfig(const QVariantMap& config) {
     return true;
 }
 
-void SettingsBackend::rebuildCachedDictionaryWords() {
-    updateDictionaryState();
-    cachedDictionaryWords_.clear();
-    cachedDictionaryWords_.reserve(dictionaryWords_.size());
-    for (const QString& w : std::as_const(dictionaryWords_)) {
-        cachedDictionaryWords_.append(w);
-    }
-}
-
 void SettingsBackend::cancelAll() {
+    cancelMacroImport();
+    cancelProfile();
     values_           = initialValues_;
     appRules_         = initialAppRules_;
     macros_           = initialMacros_;
@@ -1395,7 +1086,10 @@ QStringList SettingsBackend::sectionConfigKeys(const QString& sectionId) const {
         return {QStringLiteral("UseLotusIcons"), QStringLiteral("IconTheme")};
     }
     if (sectionId == QLatin1String("backend")) {
-        return {QStringLiteral("PreferVirtualKeyboard")};
+        return {QStringLiteral("PreferVirtualKeyboard"), QStringLiteral("AutoMode"), QStringLiteral("RememberAutoMode"), QStringLiteral("StudyPostDelay")};
+    }
+    if (sectionId == QLatin1String("developer")) {
+        return {QStringLiteral("DeveloperMode"), QStringLiteral("DeveloperApps"), QStringLiteral("DeveloperExceptions")};
     }
     if (sectionId == QLatin1String("spelling")) {
         return {QStringLiteral("SpellCheck"), QStringLiteral("AutoNonVnRestore"), QStringLiteral("DdFreeStyle")};
@@ -1407,7 +1101,7 @@ QStringList SettingsBackend::sectionConfigKeys(const QString& sectionId) const {
         };
     }
     if (sectionId == QLatin1String("main_shortcuts")) {
-        return {QStringLiteral("ModeMenuKey"), QStringLiteral("CycleModeKey")};
+        return {QStringLiteral("ModeMenuKey"), QStringLiteral("CycleModeKey"), QStringLiteral("EnableRestoreWord"), QStringLiteral("RestoreWordKey")};
     }
     if (sectionId == QLatin1String("mode_menu")) {
         QStringList keys = {QStringLiteral("ModeOrder")};
@@ -1423,7 +1117,7 @@ QStringList SettingsBackend::sectionConfigKeys(const QString& sectionId) const {
     if (sectionId == QLatin1String("macro_behavior")) {
         return {
             QStringLiteral("EnableMacro"), QStringLiteral("CapitalizeMacro"), QStringLiteral("EnableMacroInOffMode"), QStringLiteral("MacroSkipTriggerModifier"),
-            QStringLiteral("TimeFormat"),  QStringLiteral("DateFormat"),
+            QStringLiteral("TimeFormat"),  QStringLiteral("DateFormat"),      QStringLiteral("EnableScopedMacros"),   QStringLiteral("EnableMacroPrefix"),
         };
     }
     if (sectionId == QLatin1String("dict_status")) {
@@ -1446,6 +1140,8 @@ QString SettingsBackend::sectionDisplayTitle(const QString& sectionId) const {
         return translate("Tray Icon");
     if (sectionId == QLatin1String("backend"))
         return translate("Backend");
+    if (sectionId == QLatin1String("developer"))
+        return translate("Developer Mode");
     if (sectionId == QLatin1String("spelling"))
         return translate("Spelling");
     if (sectionId == QLatin1String("tone_punctuation"))
@@ -1509,14 +1205,6 @@ bool SettingsBackend::isModeMenuModifiedFromDefault() const {
     return std::ranges::any_of(modeNames(), [this](const QString& name) {
         return isConfigKeyModifiedFromDefault(QStringLiteral("ShowMode") + name) || isConfigKeyModifiedFromDefault(QStringLiteral("Shortcut") + name);
     });
-}
-
-bool SettingsBackend::isDictionaryModifiedFromDefault() const {
-    return dictDirtyDefault_;
-}
-
-bool SettingsBackend::isDictionaryModifiedFromInitial() const {
-    return dictDirtyInitial_;
 }
 
 bool SettingsBackend::isSectionModifiedFromDefault(const QString& sectionId) const {
@@ -1675,6 +1363,9 @@ QVariantList SettingsBackend::getSectionResetChanges(const QString& sectionId) c
         {QStringLiteral("UseLotusIcons"), "Use Lotus Icons"},
         {QStringLiteral("IconTheme"), "Icon Theme"},
         {QStringLiteral("PreferVirtualKeyboard"), "System Keyboard Injection"},
+        {QStringLiteral("AutoMode"), "Automatic typing mode"},
+        {QStringLiteral("RememberAutoMode"), "Remember stable modes for this session"},
+        {QStringLiteral("StudyPostDelay"), "Compare post delays without applying changes"},
         {QStringLiteral("SpellCheck"), "Spell Check"},
         {QStringLiteral("AutoNonVnRestore"), "Auto Restore"},
         {QStringLiteral("DdFreeStyle"), "Free dd to đ"},
@@ -1683,12 +1374,19 @@ QVariantList SettingsBackend::getSectionResetChanges(const QString& sectionId) c
         {QStringLiteral("AutoCapitalizeAfterPunctuation"), "Auto Capitalize"},
         {QStringLiteral("DoubleSpaceToPeriod"), "Double Space Period"},
         {QStringLiteral("DoubleHyphenToEmDash"), "Double Hyphen Dash"},
+        {QStringLiteral("DeveloperMode"), "Developer Mode"},
+        {QStringLiteral("DeveloperApps"), "Application IDs"},
+        {QStringLiteral("DeveloperExceptions"), "Words to keep unchanged"},
+        {QStringLiteral("EnableRestoreWord"), "Restore the current word"},
+        {QStringLiteral("RestoreWordKey"), "Restore word shortcut"},
         {QStringLiteral("ModeMenuKey"), "Mode Menu Hotkey"},
         {QStringLiteral("CycleModeKey"), "Cycle Mode Hotkey"},
         {QStringLiteral("DefaultCommitInterval"), "Commit Interval (ms)"},
         {QStringLiteral("DefaultBackspaceInterval"), "Backspace Interval (ms)"},
         {QStringLiteral("DefaultPostDelay"), "Post Delay (ms)"},
         {QStringLiteral("EnableMacro"), "Enable Macros"},
+        {QStringLiteral("EnableScopedMacros"), "Application macros"},
+        {QStringLiteral("EnableMacroPrefix"), "Semicolon macros"},
         {QStringLiteral("CapitalizeMacro"), "Match Case"},
         {QStringLiteral("EnableMacroInOffMode"), "Off-Mode Macros"},
         {QStringLiteral("MacroSkipTriggerModifier"), "Skip Modifier"},
@@ -1733,7 +1431,9 @@ bool SettingsBackend::resetSection(const QString& sectionId) {
             return false;
         }
         for (const QString& key : keys) {
-            values_.insert(key, defaultTypedValue(key));
+            if (metadata_.contains(key)) {
+                values_.insert(key, defaultTypedValue(key));
+            }
         }
         if (sectionId == QLatin1String("mode_menu")) {
             rebuildModeList();
@@ -1774,350 +1474,6 @@ void SettingsBackend::setModeShortcut(const QString& name, const QString& key) {
         return;
     }
     setValue(QStringLiteral("Shortcut") + name, key);
-}
-
-void SettingsBackend::scanDesktopEntries() {
-    desktopIconCache_.clear();
-    desktopApps_.clear();
-
-    QStringList searchPaths = {
-        QDir::home().filePath(QStringLiteral(".local/share/applications")),
-        QDir::home().filePath(QStringLiteral(".local/share/flatpak/exports/share/applications")),
-        QStringLiteral("/usr/share/applications"),
-        QStringLiteral("/var/lib/flatpak/exports/share/applications"),
-        QStringLiteral("/var/lib/snapd/desktop/applications"),
-    };
-    const QStringList xdgDirs = qEnvironmentVariable("XDG_DATA_DIRS").split(QLatin1Char(':'), Qt::SkipEmptyParts);
-    for (const QString& dir : xdgDirs) {
-        const QString appPath = QDir(dir).filePath(QStringLiteral("applications"));
-        if (!searchPaths.contains(appPath)) {
-            searchPaths.append(appPath);
-        }
-    }
-
-    struct ParsedEntry {
-        QStringList keys;
-        QString     name;
-        QString     icon;
-    };
-    QList<ParsedEntry> visibleEntries;
-    QList<ParsedEntry> hiddenEntries;
-
-    for (const QString& folder : std::as_const(searchPaths)) {
-        const QDir dir(folder);
-        if (!dir.exists()) {
-            continue;
-        }
-        const QStringList files = dir.entryList({QStringLiteral("*.desktop")}, QDir::Files, QDir::Name);
-        for (const QString& filename : files) {
-            QFile file(dir.filePath(filename));
-            if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
-                continue;
-            }
-            const QString desktopId = filename.chopped(8);
-            QString       name      = desktopId;
-            QString       icon;
-            QString       wmClass;
-            QString       execLine;
-            bool          isHidden = false;
-            bool          inEntry  = false;
-
-            QTextStream   in(&file);
-            while (!in.atEnd()) {
-                const QString line = in.readLine().trimmed();
-                if (line.isEmpty() || line.startsWith(QLatin1Char('#'))) {
-                    continue;
-                }
-                if (line.startsWith(QLatin1Char('['))) {
-                    if (line == QLatin1String("[Desktop Entry]")) {
-                        inEntry = true;
-                        continue;
-                    }
-                    if (inEntry) {
-                        break;
-                    }
-                    continue;
-                }
-                if (!inEntry) {
-                    continue;
-                }
-                if (line.startsWith(QLatin1String("Icon="))) {
-                    icon = line.mid(5).trimmed();
-                } else if (line.startsWith(QLatin1String("Name="))) {
-                    name = line.mid(5).trimmed();
-                } else if (line.startsWith(QLatin1String("StartupWMClass="))) {
-                    wmClass = line.mid(15).trimmed().toLower();
-                } else if (line.startsWith(QLatin1String("Exec="))) {
-                    execLine = line.mid(5).trimmed();
-                } else if (line.compare(QLatin1String("NoDisplay=true"), Qt::CaseInsensitive) == 0 || line.compare(QLatin1String("Hidden=true"), Qt::CaseInsensitive) == 0) {
-                    isHidden = true;
-                }
-            }
-
-            QStringList keys = {desktopId.toLower()};
-            if (desktopId.contains(QLatin1Char('.'))) {
-                keys.append(desktopId.section(QLatin1Char('.'), -1).toLower());
-            }
-            if (!name.isEmpty()) {
-                keys.append(name.toLower());
-            }
-            if (!wmClass.isEmpty()) {
-                keys.append(wmClass);
-            }
-            if (!execLine.isEmpty()) {
-                QString binPath;
-                if (execLine.startsWith(QLatin1Char('"'))) {
-                    binPath = execLine.mid(1).section(QLatin1Char('"'), 0, 0);
-                } else {
-                    binPath = execLine.section(QLatin1Char(' '), 0, 0);
-                }
-                const QString binName = QFileInfo(binPath).fileName().toLower();
-                if (!binName.isEmpty()) {
-                    keys.append(binName);
-                }
-                if (binName == QLatin1String("flatpak") && execLine.contains(QLatin1String(" --command="))) {
-                    const QString cmdPart = execLine.section(QLatin1String("--command="), 1).section(QLatin1Char(' '), 0, 0).trimmed().toLower();
-                    if (!cmdPart.isEmpty()) {
-                        keys.append(cmdPart);
-                    }
-                }
-            }
-
-            ParsedEntry entry{.keys = keys, .name = name, .icon = icon};
-            if (isHidden) {
-                hiddenEntries.append(entry);
-            } else {
-                visibleEntries.append(entry);
-            }
-        }
-    }
-
-    auto indexEntries = [this](const QList<ParsedEntry>& entries) {
-        for (const ParsedEntry& entry : entries) {
-            for (const QString& k : entry.keys) {
-                if (!entry.icon.isEmpty() && !desktopIconCache_.contains(k)) {
-                    desktopIconCache_.insert(k, entry.icon);
-                }
-                if (!desktopApps_.contains(k)) {
-                    desktopApps_.insert(k, DesktopAppEntry{.name = entry.name, .icon = entry.icon});
-                }
-            }
-        }
-    };
-    indexEntries(visibleEntries);
-    indexEntries(hiddenEntries);
-
-    static const QHash<QString, QString> kFallbackIcons = {
-        {QStringLiteral("discord"), QStringLiteral("discord")},
-        {QStringLiteral("upnote"), QStringLiteral("upnote")},
-        {QStringLiteral("antigravity"), QStringLiteral("preferences-desktop-accessibility")},
-    };
-    for (auto it = kFallbackIcons.cbegin(); it != kFallbackIcons.cend(); ++it) {
-        if (!desktopIconCache_.contains(it.key())) {
-            desktopIconCache_.insert(it.key(), it.value());
-        }
-    }
-}
-
-QString SettingsBackend::resolveAppDisplayName(const QString& appId) const {
-    const QString lower = appId.toLower();
-    if (desktopApps_.contains(lower)) {
-        return desktopApps_.value(lower).name;
-    }
-    const QString base = QFileInfo(appId).fileName().toLower();
-    if (desktopApps_.contains(base)) {
-        return desktopApps_.value(base).name;
-    }
-    if (base.contains(QLatin1Char('.'))) {
-        const QString shortName = base.section(QLatin1Char('.'), -1);
-        if (desktopApps_.contains(shortName)) {
-            return desktopApps_.value(shortName).name;
-        }
-    }
-    return appId;
-}
-
-QString SettingsBackend::resolveAppIconName(const QString& appId) const {
-    const QString lower    = appId.toLower();
-    QString       iconName = desktopIconCache_.value(lower);
-    if (iconName.isEmpty()) {
-        const QString base = QFileInfo(appId).fileName().toLower();
-        iconName           = desktopIconCache_.value(base);
-        if (iconName.isEmpty() && base.contains(QLatin1Char('.'))) {
-            iconName = desktopIconCache_.value(base.section(QLatin1Char('.'), -1));
-        }
-    }
-    if (iconName.isEmpty()) {
-        iconName = lower;
-    }
-    if (iconName == QLatin1String("application-x-executable")) {
-        return {};
-    }
-    if (QFileInfo::exists(iconName) || QIcon::hasThemeIcon(iconName)) {
-        return iconName;
-    }
-    return {};
-}
-
-void SettingsBackend::addAppRule(const QString& appId) {
-    const QString cleaned = appId.trimmed();
-    if (cleaned.isEmpty()) {
-        return;
-    }
-    for (const QVariant& itemVar : std::as_const(appRules_)) {
-        if (itemVar.toMap().value(QStringLiteral("app")).toString() == cleaned) {
-            return;
-        }
-    }
-    appRules_.append(QVariantMap{
-        {QStringLiteral("app"), cleaned},
-        {QStringLiteral("displayName"), resolveAppDisplayName(cleaned)},
-        {QStringLiteral("iconName"), resolveAppIconName(cleaned)},
-        {QStringLiteral("mode"), fcitx::modeToInt(fcitx::LotusMode::Smooth)},
-        {QStringLiteral("commit"), 0},
-        {QStringLiteral("backspace"), 0},
-        {QStringLiteral("post"), 0},
-    });
-    sortAppRules(appRules_);
-    recomputeDerivedState();
-    emit stateChanged();
-}
-
-void SettingsBackend::updateAppRule(const QString& appId, int mode, int commit, int backspace, int post) {
-    const int normMode      = normalizeAppMode(mode);
-    const int normCommit    = std::clamp(commit, 0, kMaxDelayMs);
-    const int normBackspace = std::clamp(backspace, 0, kMaxDelayMs);
-    const int normPost      = std::clamp(post, 0, kMaxDelayMs);
-
-    for (auto& appRule : appRules_) {
-        QVariantMap rule = appRule.toMap();
-        if (rule.value(QStringLiteral("app")).toString() == appId) {
-            rule.insert(QStringLiteral("mode"), normMode);
-            rule.insert(QStringLiteral("commit"), normCommit);
-            rule.insert(QStringLiteral("backspace"), normBackspace);
-            rule.insert(QStringLiteral("post"), normPost);
-            appRule = rule;
-            recomputeDerivedState();
-            emit stateChanged();
-            return;
-        }
-    }
-}
-
-void SettingsBackend::removeAppRule(const QString& appId) {
-    for (int i = 0; i < appRules_.size(); ++i) {
-        if (appRules_.at(i).toMap().value(QStringLiteral("app")).toString() == appId) {
-            appRules_.removeAt(i);
-            recomputeDerivedState();
-            emit stateChanged();
-            return;
-        }
-    }
-}
-
-bool SettingsBackend::isValidMacroKey(const QString& key) {
-    if (key.isEmpty()) {
-        return false;
-    }
-    const QList<uint> ucs4 = key.toUcs4();
-    return std::ranges::all_of(ucs4, [](uint cp) { return QChar::isLetterOrNumber(cp); });
-}
-
-void SettingsBackend::upsertMacro(const QString& oldKey, const QString& newKey, const QString& val) {
-    const QString trimmedKey = newKey.trimmed();
-    const QString trimmedVal = val.trimmed();
-    if (trimmedKey.isEmpty() || trimmedVal.isEmpty()) {
-        return;
-    }
-
-    for (qsizetype i = macros_.size() - 1; i >= 0; --i) {
-        const QString existingKey = macros_.at(i).toMap().value(QStringLiteral("key")).toString();
-        if ((!oldKey.isEmpty() && existingKey == oldKey) || existingKey == trimmedKey) {
-            macros_.removeAt(i);
-        }
-    }
-
-    macros_.append(QVariantMap{
-        {QStringLiteral("key"), trimmedKey},
-        {QStringLiteral("value"), trimmedVal},
-        {QStringLiteral("invalid"), !isValidMacroKey(trimmedKey)},
-    });
-
-    sortMacros(macros_);
-
-    recomputeDerivedState();
-    emit stateChanged();
-}
-
-void SettingsBackend::removeMacro(const QString& key) {
-    for (int i = 0; i < macros_.size(); ++i) {
-        if (macros_.at(i).toMap().value(QStringLiteral("key")).toString() == key) {
-            macros_.removeAt(i);
-            recomputeDerivedState();
-            emit stateChanged();
-            return;
-        }
-    }
-}
-
-bool SettingsBackend::isValidWord(const QString& word) {
-    const QString trimmed = word.trimmed();
-    if (trimmed.isEmpty()) {
-        return false;
-    }
-    return std::ranges::none_of(trimmed, [](QChar ch) { return ch.isSpace(); });
-}
-
-void SettingsBackend::addWord(const QString& word) {
-    const QString trimmed = word.trimmed();
-    if (!isValidWord(trimmed) || dictionaryWords_.contains(trimmed)) {
-        return;
-    }
-    dictionaryWords_.prepend(trimmed);
-    cachedDictionaryWords_.prepend(trimmed);
-    updateDictionaryState();
-    recomputeDerivedState();
-    emit stateChanged();
-}
-
-void SettingsBackend::removeWord(const QString& word) {
-    const qsizetype idx = dictionaryWords_.indexOf(word);
-    if (idx < 0) {
-        return;
-    }
-    dictionaryWords_.removeAt(idx);
-    cachedDictionaryWords_.removeAt(idx);
-    updateDictionaryState();
-    recomputeDerivedState();
-    emit stateChanged();
-}
-
-QVariantList SettingsBackend::filterWords(const QString& query, int limit) const {
-    const QString q = query.trimmed().toLower();
-    QVariantList  out;
-    for (const QString& word : std::as_const(dictionaryWords_)) {
-        if (q.isEmpty() || word.toLower().contains(q)) {
-            out.append(word);
-            if (limit > 0 && out.size() >= limit) {
-                break;
-            }
-        }
-    }
-    return out;
-}
-
-int SettingsBackend::countMatchingWords(const QString& query) const {
-    const QString q = query.trimmed().toLower();
-    if (q.isEmpty()) {
-        return static_cast<int>(dictionaryWords_.size());
-    }
-    int count = 0;
-    for (const QString& word : std::as_const(dictionaryWords_)) {
-        if (word.toLower().contains(q)) {
-            ++count;
-        }
-    }
-    return count;
 }
 
 void SettingsBackend::applyKeymapPreset(const QString& presetName) {
@@ -2166,362 +1522,26 @@ void SettingsBackend::removeKeymap(const QString& key) {
     }
 }
 
-bool SettingsBackend::exportBackup(const QString& fileUrl, const QVariantMap& components) {
-    const QString path = resolveLocalFilePath(fileUrl);
-    if (path.isEmpty()) {
+QString SettingsBackend::readDiagnostics() {
+    diagnosticPreview_ = LotusDBusClient::readDiagnostics();
+    return diagnosticPreview_;
+}
+
+bool SettingsBackend::clearDiagnostics() {
+    if (!LotusDBusClient::clearDiagnostics()) {
         return false;
     }
-
-    const bool wantConfig = components.value(QStringLiteral("config"), false).toBool();
-    const bool wantRules  = components.value(QStringLiteral("rules"), false).toBool();
-    const bool wantMacros = components.value(QStringLiteral("macros"), false).toBool();
-    const bool wantKeys   = components.value(QStringLiteral("keymaps"), false).toBool();
-    const bool wantDict   = components.value(QStringLiteral("dictionary"), false).toBool();
-
-    if (!wantConfig && !wantRules && !wantMacros && !wantKeys && !wantDict) {
-        emit toastRequested(translate("Select at least one component to export"));
-        return false;
-    }
-
-    const QString lPath = localDictPath();
-    if (wantDict && !QFileInfo::exists(lPath) && !QFileInfo::exists(globalDictPath())) {
-        emit toastRequested(translate("No custom dictionary file to export."));
-        return false;
-    }
-
-    QJsonObject root;
-    QJsonArray  included;
-
-    if (wantConfig) {
-        const LotusDBusClient::ConfigData cfg = dbusClient_.getConfig();
-        if (!cfg.ok || !validBackupConfig(cfg.values)) {
-            fcitxOffline_ = !dbusClient_.isConnected();
-            emit stateChanged();
-            emit toastRequested(translate("Cannot read %1 (%2)").arg(translate("General & Typing"), cfg.ok ? translate("Invalid backup file") : cfg.error));
-            return false;
-        }
-        root.insert(QStringLiteral("config"), QJsonObject::fromVariantMap(cfg.values));
-        included.append(QStringLiteral("config"));
-    }
-    for (const auto& section : kBackupLists) {
-        const auto id = QLatin1String(section.id);
-        if (!components.value(id).toBool()) {
-            continue;
-        }
-        const auto result = dbusClient_.getSubConfigList(QLatin1String(section.path), QLatin1String(section.root));
-        const auto rows   = QJsonArray::fromVariantList(result.items);
-        if (!result.ok || !validList(section, rows)) {
-            fcitxOffline_ = !dbusClient_.isConnected();
-            emit stateChanged();
-            emit toastRequested(translate("Cannot read %1 (%2)").arg(translate(section.title), result.ok ? translate("Invalid backup file") : result.error));
-            return false;
-        }
-        root.insert(id, rows);
-        included.append(QString(id));
-    }
-    if (wantDict) {
-        QStringList words;
-        if (!readDictFile(QFileInfo::exists(lPath) ? lPath : globalDictPath(), words) || !std::ranges::all_of(words, isValidWord)) {
-            emit toastRequested(translate("Export failed: cannot read custom dictionary."));
-            return false;
-        }
-        QJsonArray arr;
-        for (const QString& w : std::as_const(words)) {
-            arr.append(w);
-        }
-        root.insert(QStringLiteral("dictionary"), arr);
-        included.append(QStringLiteral("dictionary"));
-    }
-
-    QJsonObject meta;
-    meta.insert(QStringLiteral("version"), 2);
-    meta.insert(QStringLiteral("timestamp"), QDateTime::currentDateTime().toString(Qt::ISODate));
-    meta.insert(QStringLiteral("app"), QStringLiteral("fcitx5-lotus"));
-    meta.insert(QStringLiteral("components"), included);
-    root.insert(QStringLiteral("meta"), meta);
-
-    const QByteArray jsonBytes = QJsonDocument(root).toJson(QJsonDocument::Indented);
-    if (!writeRawTextAtomic(path, jsonBytes)) {
-        emit toastRequested(translate("Failed to export backup."));
-        return false;
-    }
-
-    emit toastRequested(translate("Backup exported"));
+    diagnosticPreview_.clear();
     return true;
 }
 
-QVariantMap SettingsBackend::inspectBackup(const QString& fileUrl) const {
-    QVariantMap result{
-        {QStringLiteral("valid"), false},         {QStringLiteral("error"), QString()},           {QStringLiteral("version"), 0},
-        {QStringLiteral("timestamp"), QString()}, {QStringLiteral("components"), QVariantList()}, {QStringLiteral("hasConfig"), false},
-        {QStringLiteral("hasRules"), false},      {QStringLiteral("hasMacros"), false},           {QStringLiteral("hasKeymaps"), false},
-        {QStringLiteral("hasDictionary"), false},
-    };
-
-    const QString path = resolveLocalFilePath(fileUrl);
-    if (path.isEmpty()) {
-        result.insert(QStringLiteral("error"), translate("Invalid backup file"));
-        return result;
-    }
-
-    QFile file(path);
-    if (!file.open(QIODevice::ReadOnly)) {
-        result.insert(QStringLiteral("error"), translate("Failed to read backup: %1").arg(file.errorString()));
-        return result;
-    }
-
-    QJsonParseError     parseError{};
-    const QJsonDocument doc = QJsonDocument::fromJson(file.readAll(), &parseError);
-    if (parseError.error != QJsonParseError::NoError || !doc.isObject()) {
-        result.insert(QStringLiteral("error"), translate("Invalid backup file"));
-        return result;
-    }
-
-    const QJsonObject obj = doc.object();
-    if (!supportedBackup(obj)) {
-        result.insert(QStringLiteral("error"), translate("Invalid backup file"));
-        return result;
-    }
-    const QJsonObject meta = obj.value(QStringLiteral("meta")).toObject();
-    result.insert(QStringLiteral("version"), meta.value(QStringLiteral("version")).toInt(0));
-    result.insert(QStringLiteral("timestamp"), meta.value(QStringLiteral("timestamp")).toString());
-
-    // Reject malformed top-level sections before the UI filters the selection.
-    for (const auto& section : kBackupLists) {
-        const auto rows = obj.value(QLatin1String(section.id));
-        if (!rows.isUndefined() && !rows.isArray()) {
-            result.insert(QStringLiteral("error"), translate("Invalid backup file"));
-            return result;
-        }
-    }
-    const auto dict = obj.value(QStringLiteral("dictionary"));
-    if ((!dict.isUndefined() && !dict.isString() && !dict.isArray()) || (obj.contains(QStringLiteral("config")) && !obj.value(QStringLiteral("config")).isObject())) {
-        result.insert(QStringLiteral("error"), translate("Invalid backup file"));
-        return result;
-    }
-    const bool   hasConfig = obj.value(QStringLiteral("config")).isObject();
-    const bool   hasRules  = obj.value(QStringLiteral("rules")).isArray();
-    const bool   hasMacros = obj.value(QStringLiteral("macros")).isArray();
-    const bool   hasKeys   = obj.value(QStringLiteral("keymaps")).isArray();
-    const bool   hasDict   = obj.value(QStringLiteral("dictionary")).isArray() || obj.value(QStringLiteral("dictionary")).isString();
-
-    QVariantList found;
-    if (hasConfig)
-        found.append(QStringLiteral("config"));
-    if (hasRules)
-        found.append(QStringLiteral("rules"));
-    if (hasMacros)
-        found.append(QStringLiteral("macros"));
-    if (hasKeys)
-        found.append(QStringLiteral("keymaps"));
-    if (hasDict)
-        found.append(QStringLiteral("dictionary"));
-
-    result.insert(QStringLiteral("hasConfig"), hasConfig);
-    result.insert(QStringLiteral("hasRules"), hasRules);
-    result.insert(QStringLiteral("hasMacros"), hasMacros);
-    result.insert(QStringLiteral("hasKeymaps"), hasKeys);
-    result.insert(QStringLiteral("hasDictionary"), hasDict);
-    result.insert(QStringLiteral("components"), found);
-    result.insert(QStringLiteral("valid"), !found.isEmpty());
-    if (found.isEmpty()) {
-        result.insert(QStringLiteral("error"), translate("No matching components found in backup"));
-    }
-    return result;
-}
-
-QStringList SettingsBackend::backupDrafts(const QVariantMap& components) const {
-    QStringList drafts;
-    if (components.value(QStringLiteral("config")).toBool() && values_ != initialValues_) {
-        drafts.append(translate("General & Typing"));
-    }
-    if (components.value(QStringLiteral("rules")).toBool() && appRules_ != initialAppRules_) {
-        drafts.append(translate("Application Rules"));
-    }
-    if (components.value(QStringLiteral("macros")).toBool() && macros_ != initialMacros_) {
-        drafts.append(translate("Macros"));
-    }
-    if (components.value(QStringLiteral("keymaps")).toBool() && keymapBindings_ != initialKeymapBindings_) {
-        drafts.append(translate("Custom Keymap"));
-    }
-    if (components.value(QStringLiteral("dictionary")).toBool() && dictDirtyInitial_) {
-        drafts.append(translate("Custom Dictionary"));
-    }
-    return drafts;
-}
-
-bool SettingsBackend::validBackupConfig(const QVariantMap& config) const {
-    for (auto it = config.cbegin(); it != config.cend(); ++it) {
-        const auto  type  = metadata_.value(it.key()).type;
-        const auto& value = it.value();
-        if (type.startsWith(QLatin1String("List|Key")) || type == QLatin1String("Key")) {
-            if (value.metaType() == QMetaType::fromType<QString>()) {
-                continue;
-            }
-            if (value.metaType() == QMetaType::fromType<QVariantList>()) {
-                if (!std::ranges::all_of(value.toList(), [](const QVariant& key) { return key.metaType() == QMetaType::fromType<QString>(); })) {
-                    return false;
-                }
-                continue;
-            }
-            if (value.metaType() != QMetaType::fromType<QVariantMap>()) {
-                return false;
-            }
-            const auto keys = value.toMap();
-            for (qsizetype i = 0; i < keys.size(); ++i) {
-                if (keys.value(QString::number(i)).metaType() != QMetaType::fromType<QString>()) {
-                    return false;
-                }
-            }
-        } else if (type == QLatin1String("Boolean")) {
-            const auto text = value.toString().toLower();
-            if (text != QLatin1String("true") && text != QLatin1String("false")) {
-                return false;
-            }
-        } else if (type == QLatin1String("Integer")) {
-            bool      ok = false;
-            const int n  = value.toString().toInt(&ok);
-            if (!ok || n < 0 || n > kMaxDelayMs) {
-                return false;
-            }
-        } else if (value.metaType() != QMetaType::fromType<QString>()) {
-            return false;
-        } else if (type == QLatin1String("Enum")) {
-            const auto choices = getEnumOptions(it.key());
-            if (!choices.isEmpty() && std::ranges::none_of(choices, [&](const QVariant& item) { return item.toMap().value(QStringLiteral("value")) == value; })) {
-                return false;
-            }
-        }
-    }
-    return true;
-}
-
-bool SettingsBackend::importBackup(const QString& fileUrl, const QVariantMap& components) {
-    const QString path = resolveLocalFilePath(fileUrl);
-    if (path.isEmpty()) {
-        emit toastRequested(translate("Invalid backup file"));
+bool SettingsBackend::exportDiagnostics(const QString& fileUrl, const QString& text) const {
+    const QUrl url(fileUrl);
+    if (text.isEmpty() || text != diagnosticPreview_ || (!url.scheme().isEmpty() && !url.isLocalFile())) {
         return false;
     }
-
-    QFile file(path);
-    if (!file.open(QIODevice::ReadOnly)) {
-        emit toastRequested(translate("Failed to read backup: %1").arg(file.errorString()));
-        return false;
-    }
-
-    QJsonParseError     parseError{};
-    const QJsonDocument doc = QJsonDocument::fromJson(file.readAll(), &parseError);
-    if (parseError.error != QJsonParseError::NoError || !doc.isObject()) {
-        emit toastRequested(translate("Invalid backup file"));
-        return false;
-    }
-
-    const QJsonObject obj        = doc.object();
-    const bool        wantConfig = components.value(QStringLiteral("config")).toBool();
-    const bool        wantDict   = components.value(QStringLiteral("dictionary")).toBool();
-    const auto        config     = obj.value(QStringLiteral("config"));
-    QStringList       words;
-    if (!supportedBackup(obj) || (wantConfig && (!config.isObject() || !validBackupConfig(config.toObject().toVariantMap()))) ||
-        (wantDict && !decodeDictionary(obj.value(QStringLiteral("dictionary")), words))) {
-        emit toastRequested(translate("Invalid backup file"));
-        return false;
-    }
-
-    // Validate every selected section before the first disk or D-Bus write.
-    QStringList pending;
-    if (wantDict) {
-        pending.append(translate("Custom Dictionary"));
-    }
-    if (wantConfig) {
-        pending.append(translate("General & Typing"));
-    }
-    for (const auto& section : kBackupLists) {
-        const auto id = QLatin1String(section.id);
-        if (components.value(id).toBool()) {
-            if (!validList(section, obj.value(id))) {
-                emit toastRequested(translate("Invalid backup file") + QStringLiteral(" - ") + translate(section.title));
-                return false;
-            }
-            pending.append(translate(section.title));
-        }
-    }
-    if (pending.isEmpty()) {
-        emit toastRequested(translate("No matching components found in backup"));
-        return false;
-    }
-
-    QStringList saved;
-    auto        finish = [&](bool ok) {
-        rebuildModeList();
-        recomputeDerivedState();
-        emit stateChanged();
-        if (ok) {
-            emit toastRequested(translate("Backup restored"));
-        } else {
-            const auto failed  = pending.takeFirst();
-            auto       message = translate("Saved: %1. Failed: %2. Not attempted: %3.")
-                               .arg(saved.isEmpty() ? translate("None") : saved.join(QStringLiteral(", ")), failed,
-                                    pending.isEmpty() ? translate("None") : pending.join(QStringLiteral(", ")));
-            if (dictSyncPending_ && wantDict) {
-                message += QLatin1Char(' ') + translate("Dictionary saved. Apply again to reload it in Fcitx5.");
-            }
-            emit toastRequested(message);
-        }
-        return ok;
-    };
-
-    if (wantDict || wantConfig) {
-        auto current = dbusClient_.getConfig();
-        // A standalone dictionary can still be restored offline.
-        if (!current.ok && (wantConfig || pending.size() > 1)) {
-            fcitxOffline_ = true;
-            return finish(false);
-        }
-        if (wantDict && !saveDictionary(words)) {
-            return finish(false);
-        }
-        if (wantConfig) {
-            current.values.insert(config.toObject().toVariantMap());
-        }
-        if (!current.ok || !syncConfig(current.values)) {
-            if (wantDict && wantConfig) {
-                saved.append(pending.takeFirst());
-            }
-            fcitxOffline_ = !dbusClient_.isConnected();
-            return finish(false);
-        }
-        if (wantDict) {
-            saved.append(pending.takeFirst());
-        }
-        if (wantConfig) {
-            const bool previousLanguage = interfaceLanguageIsVietnamese(values_);
-            populateValuesFromConfig(current.values);
-            if (previousLanguage != interfaceLanguageIsVietnamese(values_)) {
-                emit interfaceLanguageChanged(interfaceLanguageIsVietnamese(values_));
-            }
-            saved.append(pending.takeFirst());
-        }
-    }
-    for (const auto& section : kBackupLists) {
-        const auto id = QLatin1String(section.id);
-        if (!components.value(id).toBool()) {
-            continue;
-        }
-        const auto items = obj.value(id).toArray().toVariantList();
-        if (!dbusClient_.setSubConfigList(QLatin1String(section.path), QLatin1String(section.root), items)) {
-            fcitxOffline_ = !dbusClient_.isConnected();
-            return finish(false);
-        }
-        if (id == QLatin1String("rules")) {
-            loadAppRules(items);
-        } else if (id == QLatin1String("macros")) {
-            loadMacros(items);
-        } else {
-            loadKeymaps(items);
-        }
-        saved.append(pending.takeFirst());
-    }
-    return finish(true);
+    const auto path = resolveLocalFilePath(fileUrl);
+    return !path.isEmpty() && writeRawTextAtomic(path, text.toUtf8());
 }
 
 void SettingsBackend::exportDebugInfo(const QString& fileUrl) {

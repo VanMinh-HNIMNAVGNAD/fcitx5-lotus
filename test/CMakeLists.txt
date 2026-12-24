@@ -135,6 +135,13 @@ add_lotus_unit_test(lotus_key_processor key_processor lotus-key-processor-test.c
 add_lotus_unit_test(lotus_golden_smoke golden_smoke lotus-golden-smoke.cpp "unit;lotus;golden")
 add_lotus_unit_test(numeric_macro_case_preservation numeric_macro_case numeric-macro-case-preservation.cpp "unit;macro")
 
+target_sources(lotus_unit_tests PRIVATE ${PROJECT_SOURCE_DIR}/settings-gui/cpp/macro-file.cpp)
+add_lotus_unit_test(developer_mode developer_mode developer-mode.cpp "unit;lotus;bilingual")
+add_lotus_unit_test(restore_word restore_word restore-word.cpp "unit;lotus;bilingual")
+add_lotus_unit_test(macro_file macro_file macro-file.cpp "unit;lotus;macro")
+add_lotus_unit_test(prefix_macros prefix_macros prefix-macros.cpp "unit;lotus;macro")
+add_lotus_unit_test(scoped_macros scoped_macros scoped-macros.cpp "unit;lotus;macro")
+
 add_executable(bilingual bilingual.cpp)
 target_link_libraries(bilingual PRIVATE Lotus::Engine)
 target_compile_definitions(bilingual PRIVATE LOTUS_TEST_GOLDEN_DIR="${PROJECT_SOURCE_DIR}/test/golden")
@@ -143,6 +150,9 @@ foreach(split development evaluation)
         add_test(NAME bilingual_${split}_${method} COMMAND bilingual
             ${CMAKE_CURRENT_SOURCE_DIR}/bilingual/${split}.tsv ${method} ${PROJECT_SOURCE_DIR}/data/dictionaries/vietnamese.cm.dict)
         set_tests_properties(bilingual_${split}_${method} PROPERTIES LABELS "unit;lotus;bilingual" TIMEOUT 20)
+        add_test(NAME bilingual_developer_${split}_${method} COMMAND bilingual
+            ${CMAKE_CURRENT_SOURCE_DIR}/bilingual/${split}.tsv ${method} ${PROJECT_SOURCE_DIR}/data/dictionaries/vietnamese.cm.dict --developer)
+        set_tests_properties(bilingual_developer_${split}_${method} PROPERTIES LABELS "unit;lotus;bilingual" TIMEOUT 20)
     endforeach()
 endforeach()
 
@@ -210,6 +220,7 @@ add_lotus_headless_test(TARGET auto_capitalize_reset SOURCES auto-capitalize-res
 add_lotus_headless_test(TARGET auto_capitalize_shortcut SOURCES auto-capitalize-shortcut.cpp LABELS "integration;capitalize")
 add_lotus_headless_test(TARGET dbus_deferred_commit SOURCES dbus-deferred-commit.cpp LABELS "integration;dbus" USES_KB_SOCKET)
 add_lotus_headless_test(TARGET modifier_key_bypasses_surrounding_text SOURCES modifier-key-bypasses-surrounding-text.cpp LABELS "integration;surrounding")
+add_lotus_headless_test(TARGET developer_addon SOURCES developer-addon.cpp LABELS "integration;bilingual")
 add_lotus_headless_test(TARGET surrounding_text_typing SOURCES surrounding-text-typing.cpp LABELS "integration;surrounding")
 add_lotus_headless_test(TARGET runtime_safety SOURCES runtime-safety.cpp LABELS "integration;raii" USES_KB_SOCKET)
 add_lotus_headless_test(TARGET emoji_history_page_navigation SOURCES emoji-history-page-navigation.cpp LABELS "integration;emoji")
@@ -301,8 +312,19 @@ if(BUILD_QML_SETTING)
 
     add_executable(qml_settings_test
         qml-settings-test.cpp
+        upgrade-711.cpp
+        settings-status.cpp
+        macro-transfer.cpp
+        profiles.cpp
+        ${PROJECT_SOURCE_DIR}/settings-gui/cpp/profiles.cpp
+        ${PROJECT_SOURCE_DIR}/settings-gui/cpp/macro-file.cpp
+        ${PROJECT_SOURCE_DIR}/settings-gui/cpp/macro-transfer.cpp
         ${PROJECT_SOURCE_DIR}/settings-gui/lotus_settings.qrc
         ${PROJECT_SOURCE_DIR}/settings-gui/cpp/settings_backend.cpp
+        ${PROJECT_SOURCE_DIR}/settings-gui/cpp/settings-macros.cpp
+        ${PROJECT_SOURCE_DIR}/settings-gui/cpp/settings-app-rules.cpp
+        ${PROJECT_SOURCE_DIR}/settings-gui/cpp/settings-backup.cpp
+        ${PROJECT_SOURCE_DIR}/settings-gui/cpp/settings-dictionary.cpp
         ${PROJECT_SOURCE_DIR}/settings-gui/cpp/typing_preview.cpp
         ${PROJECT_SOURCE_DIR}/settings-gui/cpp/dbus_client.cpp
         ${PROJECT_SOURCE_DIR}/settings-gui/cpp/theme_bridge.cpp
@@ -316,6 +338,7 @@ if(BUILD_QML_SETTING)
         ${PROJECT_SOURCE_DIR}/common
     )
     target_compile_definitions(qml_settings_test PRIVATE
+        LOTUS_UPGRADE_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/upgrade-711.json"
         LOTUS_VERSION="${PROJECT_VERSION}"
         DICTIONARY_PATH="${PROJECT_SOURCE_DIR}/data/dictionaries/vietnamese.cm.dict"
         LOTUS_TEST_DBUS_CONFIG="${CMAKE_CURRENT_SOURCE_DIR}/dbus-session.conf"

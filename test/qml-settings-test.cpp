@@ -50,10 +50,16 @@
 #include <QVariantMap>
 
 #include <exception>
+#include <functional>
 #include <future>
 #include <memory>
 #include <string_view>
 #include <utility>
+
+void testMacroTransfer(SettingsBackend& backend, const QString& directory);
+void testSettingsStatus(SettingsBackend& backend, QObject& controller);
+void testProfiles(I18nBridge& i18n, const std::function<void(const QString&)>& failWrite);
+void testUpgrade711(I18nBridge& i18n, const QString& dir);
 
 namespace {
 
@@ -222,6 +228,13 @@ namespace {
             makeItem(QStringLiteral("DoubleHyphenToEmDash"), QStringLiteral("Boolean"), QStringLiteral("Double Hyphen Dash"), false, {}),
             makeItem(QStringLiteral("ModeMenuKey"), QStringLiteral("List|Key"), QStringLiteral("Mode Menu Hotkey"), QStringLiteral("grave"), {}),
             makeItem(QStringLiteral("CycleModeKey"), QStringLiteral("List|Key"), QStringLiteral("Cycle Mode Hotkey"), QString(), {}),
+            makeItem(QStringLiteral("EnableRestoreWord"), QStringLiteral("Boolean"), QStringLiteral("Restore the current word"), false, {}),
+            makeItem(QStringLiteral("RestoreWordKey"), QStringLiteral("List|Key"), QStringLiteral("Restore word shortcut"), QString(), {}),
+            makeItem(QStringLiteral("DeveloperMode"), QStringLiteral("Boolean"), QStringLiteral("Developer Mode"), false, {}),
+            makeItem(QStringLiteral("DeveloperApps"), QStringLiteral("String"), QStringLiteral("Application IDs"), QString(), {}),
+            makeItem(QStringLiteral("DeveloperExceptions"), QStringLiteral("String"), QStringLiteral("Words to keep unchanged"), QString(), {}),
+            makeItem(QStringLiteral("EnableScopedMacros"), QStringLiteral("Boolean"), QStringLiteral("Application macros"), false, {}),
+            makeItem(QStringLiteral("EnableMacroPrefix"), QStringLiteral("Boolean"), QStringLiteral("Semicolon macros"), false, {}),
             makeItem(QStringLiteral("EnableMacro"), QStringLiteral("Boolean"), QStringLiteral("Enable Macros"), true, {}),
             makeItem(QStringLiteral("CapitalizeMacro"), QStringLiteral("Boolean"), QStringLiteral("Match Case"), true, {}),
             makeItem(QStringLiteral("EnableMacroInOffMode"), QStringLiteral("Boolean"), QStringLiteral("Off-Mode Macros"), false, {}),
@@ -527,6 +540,19 @@ namespace {
     void testDuplicateShortcutValidation(SettingsBackend& backend) {
         check("initially no validation errors", !backend.hasValidationErrors() && backend.validationMessage().isEmpty());
 
+        backend.setValue(QStringLiteral("EnableRestoreWord"), true);
+        check("require restore shortcut", backend.hasValidationErrors());
+        backend.setValue(QStringLiteral("RestoreWordKey"), QStringLiteral("Escape"));
+        check("escape reserved", backend.hasValidationErrors());
+        backend.setValue(QStringLiteral("RestoreWordKey"), QStringLiteral("grave"));
+        check("duplicate menu shortcut", backend.hasValidationErrors());
+        backend.setValue(QStringLiteral("RestoreWordKey"), QStringLiteral("Control+Alt+R"));
+        check("distinct restore shortcut", !backend.hasValidationErrors());
+        backend.setValue(QStringLiteral("CycleModeKey"), QStringLiteral("Alt+Control+R"));
+        check("duplicate cycle shortcut", backend.hasValidationErrors());
+        backend.setValue(QStringLiteral("EnableRestoreWord"), false);
+        check("disable restore without erasing shortcut", !backend.hasValidationErrors() && !backend.values().value(QStringLiteral("RestoreWordKey")).toString().isEmpty());
+        backend.cancelAll();
         backend.setModeShortcut(QStringLiteral("Preedit"), QStringLiteral("1"));
         check("duplicate shortcut sets hasValidationErrors", backend.hasValidationErrors());
         check("duplicate shortcut message mentions key", backend.validationMessage().contains(QLatin1String("1")));
@@ -556,7 +582,32 @@ namespace {
         check("isValidMacroKey rejects hyphen", !SettingsBackend::isValidMacroKey(QStringLiteral("a-b")));
         check("isValidMacroKey rejects underscore", !SettingsBackend::isValidMacroKey(QStringLiteral("a_b")));
         check("isValidMacroKey rejects punctuation", !SettingsBackend::isValidMacroKey(QStringLiteral("a!")));
+        check("optional leading semicolon",
+              SettingsBackend::isValidMacroKey(QStringLiteral(";mail")) && !SettingsBackend::isValidMacroKey(QStringLiteral(";")) &&
+                  !SettingsBackend::isValidMacroKey(QStringLiteral("m;ail")) && !SettingsBackend::isValidMacroKey(QStringLiteral(";;mail")));
 
+        backend.upsertMacro({}, QStringLiteral("123"), QStringLiteral("Global"));
+        for (const auto& id : {QStringLiteral("code"), QStringLiteral("browser")}) {
+            backend.upsertScopedMacro({}, {}, QStringLiteral("123"), id + QStringLiteral(", Việt\nNam"), QStringLiteral("Work"), id);
+        }
+        const auto expand = [&backend](const QString& app) {
+            return backend.previewTypingForApp(QStringLiteral("123 "), QStringLiteral("Telex"), app).value(QStringLiteral("committed")).toString();
+        };
+        check("scope off by default", expand(QStringLiteral("code")) == QLatin1String("Global "));
+        backend.setValue(QStringLiteral("EnableScopedMacros"), true);
+        check("scoped draft preview",
+              expand(QStringLiteral("code")) == QStringLiteral("code, Việt\nNam ") && expand(QStringLiteral("browser")) == QStringLiteral("browser, Việt\nNam ") &&
+                  expand(QStringLiteral("term")) == QLatin1String("Global "));
+        check("save scoped macros", backend.applyAll());
+        const auto expected = backend.macros();
+        backend.retryConnection();
+        check("scope and group survive reload", expected == backend.macros() && expected.size() == 3);
+        backend.removeScopedMacro(QStringLiteral("123"), QStringLiteral("code"));
+        check("remove one override", expand(QStringLiteral("code")) == QLatin1String("Global ") && expand(QStringLiteral("browser")) == QStringLiteral("browser, Việt\nNam "));
+        backend.removeScopedMacro(QStringLiteral("123"), QStringLiteral("browser"));
+        backend.removeMacro(QStringLiteral("123"));
+        backend.setValue(QStringLiteral("EnableScopedMacros"), false);
+        check("restore empty macros", backend.applyAll());
         backend.upsertMacro(QString(), QStringLiteral("zz"), QStringLiteral("last"));
         backend.upsertMacro(QString(), QStringLiteral("aa"), QStringLiteral("first"));
         backend.upsertMacro(QString(), QStringLiteral("Bb"), QStringLiteral("middle"));
@@ -1004,7 +1055,7 @@ Window {
             }
         }
         check("QML Main.qml compiles from qrc", component.isReady());
-        for (const auto* page : {"TypingPage", "BackupPage", "AboutPage"}) {
+        for (const auto* page : {"OverviewPage", "TypingPage", "ShortcutsPage", "MacrosPage", "ProfilesPage", "BackupPage", "AboutPage"}) {
             QQmlComponent child(&engine, QUrl(QStringLiteral("qrc:/lotus/qml/pages/%1.qml").arg(QLatin1String(page))));
             if (!child.isReady()) {
                 qWarning() << child.errorString();
@@ -1032,6 +1083,7 @@ int main(int argc, char* argv[]) {
         if (!check("temporary test directory created", tempDir.isValid())) {
             return 1;
         }
+        qputenv("XDG_CONFIG_HOME", tempDir.path().toUtf8());
         qputenv("XDG_DATA_HOME", tempDir.path().toUtf8());
 
         const PrivateDbusDaemon dbusDaemon;
@@ -1049,6 +1101,11 @@ int main(int argc, char* argv[]) {
         SettingsBackend backend(&i18n);
         check("SettingsBackend starts offline when org.fcitx.Fcitx5 is absent", backend.fcitxOffline());
 
+        check("stopped Fcitx is distinct from unknown delivery",
+              backend.runtimeStatus().contains(QStringLiteral("fcitx")) && !backend.runtimeStatus().value(QStringLiteral("fcitx")).toBool() &&
+                  !backend.runtimeStatus().contains(QStringLiteral("backend")));
+        backend.addWord(QStringLiteral("offlinedraft"));
+
         const MockServerRunner mockServer(dbusDaemon.address());
         if (!check("mock Fcitx5 D-Bus server registered", mockServer.valid() && mockServer.controller() != nullptr)) {
             return 1;
@@ -1056,11 +1113,21 @@ int main(int argc, char* argv[]) {
         backend.retryConnection();
         check("retryConnection brings backend online", !backend.fcitxOffline());
 
+        check("offline draft survives startup", !backend.filterWords(QStringLiteral("offlinedraft"), 1).isEmpty());
+        backend.cancelAll();
+        backend.setValue(QStringLiteral("Mode"), QStringLiteral("Uinput (Smooth)"));
+        backend.refreshStatus();
+        check("refresh preserves draft without reporting it as saved",
+              backend.runtimeStatus().value(QStringLiteral("fcitx")).toBool() && !backend.runtimeStatus().contains(QStringLiteral("uinputAvailable")) &&
+                  backend.runtimeStatus().value(QStringLiteral("savedMode")).toString() == QLatin1String("Preedit") &&
+                  backend.values().value(QStringLiteral("Mode")).toString() == QLatin1String("Uinput (Smooth)") && backend.hasUnsavedChanges());
+        backend.cancelAll();
         ThemeBridge themeBridge;
         testQmlLoadsFromQrc(i18n, themeBridge, backend);
         testOverlayDialogLayer(i18n, themeBridge, backend);
 
         testFactoryDefaults(backend);
+        testSettingsStatus(backend, *mockServer.controller());
         testAppModeOptions(backend);
         LotusDBusClient debugClient;
         check("seed diagnostic marker", debugClient.saveValues({{QStringLiteral("DateFormat"), QStringLiteral("SECRET_MARKER")}}));
@@ -1069,6 +1136,7 @@ int main(int argc, char* argv[]) {
         testKeyAndHotkeyFormatting();
         testDuplicateShortcutValidation(backend);
         testMacros(backend);
+        testMacroTransfer(backend, tempDir.path());
         testDictionary(backend);
         const auto beforePreview = backend.values();
         check("Telex preedit", backend.previewTyping(QStringLiteral("tieengs"), QStringLiteral("Telex")).value(QStringLiteral("preedit")) == QStringLiteral("tiếng"));
@@ -1079,6 +1147,16 @@ int main(int argc, char* argv[]) {
                   output.value(QStringLiteral("committed")) == QStringLiteral("tiếng việt ") && output.value(QStringLiteral("preedit")).toString().isEmpty());
         }
         check("preview leaves settings untouched", backend.values() == beforePreview);
+        backend.setValue(QStringLiteral("DeveloperMode"), true);
+        backend.setValue(QStringLiteral("DeveloperApps"), QStringLiteral("code, test-editor"));
+        backend.setValue(QStringLiteral("DeveloperExceptions"), QStringLiteral("tieengs"));
+        backend.setValue(QStringLiteral("AutoNonVnRestore"), false);
+        const auto sample = [&backend](const QString& appId) {
+            return backend.previewTypingForApp(QStringLiteral("tieengs "), QStringLiteral("Telex"), appId).value(QStringLiteral("committed")).toString();
+        };
+        check("developer preview scope", sample(QStringLiteral("code")) == QLatin1String("tieengs ") && sample(QStringLiteral("code-insiders")) == QStringLiteral("tiếng "));
+        check("reset developer options", backend.resetSection(QStringLiteral("developer")) && sample(QStringLiteral("code")) == QStringLiteral("tiếng "));
+        backend.cancelAll();
         backend.setValue(QStringLiteral("EnableDictionary"), true);
         backend.addWord(QStringLiteral("đcu"));
         check("preview uses staged dictionary", backend.previewTyping(QStringLiteral("ddcu"), QStringLiteral("Telex")).value(QStringLiteral("preedit")) == QStringLiteral("đcu"));
@@ -1089,6 +1167,8 @@ int main(int argc, char* argv[]) {
 
         testBackupFailures(backend, mockServer.controller(), tempDir.path());
         testInterfaceLanguageLocale(backend);
+        testUpgrade711(i18n, tempDir.path());
+        testProfiles(i18n, [&mockServer](const QString& uri) { mockServer.controller()->failUri(uri, true); });
 
         return checkExitCode("qml settings test: all checks passed");
     } catch (const std::exception& error) {
