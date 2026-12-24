@@ -80,6 +80,24 @@ namespace {
             filtered.append(counters);
         }
         clean.insert(QStringLiteral("routes"), filtered);
+        // v1 addons can omit the study. A partial study would be misleading,
+        // but must not invalidate the independent delivery counters above.
+        const auto study = root.value(QStringLiteral("postDelayStudy")).toObject();
+        if (!study.isEmpty()) {
+            QJsonObject totals;
+            for (const auto* key : {"samples", "postDelayMsTotal", "proposedMsTotal", "echoGapMsTotal", "backspaceIntervalMsTotal", "commitIntervalMsTotal",
+                                    "completionUsTotal"}) {
+                const auto value = study.value(QLatin1String(key));
+                if (value.toInteger(-1) < 0) {
+                    totals = {};
+                    break;
+                }
+                totals.insert(QLatin1String(key), value);
+            }
+            if (!totals.isEmpty()) {
+                clean.insert(QStringLiteral("postDelayStudy"), totals);
+            }
+        }
         return QString::fromUtf8(QJsonDocument(clean).toJson(QJsonDocument::Indented));
     }
 

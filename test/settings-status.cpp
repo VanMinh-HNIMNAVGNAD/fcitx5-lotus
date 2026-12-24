@@ -9,6 +9,8 @@
 #include <QDBusConnection>
 #include <QEventLoop>
 #include <QFile>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QTemporaryDir>
 #include <QTimer>
 #include <QUrl>
@@ -31,14 +33,21 @@ namespace {
             {QStringLiteral("autoMode"), false},
         };
 
-        bool cleared = false;
+        QJsonObject study;
+        bool        cleared = false;
 
       public Q_SLOTS:
         QString GetDiagnostics() const {
-            return QStringLiteral(R"({"version":1,"replacements":0,"completed":0,"sentOnly":0,"timeouts":0,"missingAck":0,"uncertain":0,"rejected":0,)"
+            const auto base = QByteArrayLiteral(R"({"version":1,"replacements":0,"completed":0,"sentOnly":0,"timeouts":0,"missingAck":0,"uncertain":0,"rejected":0,)"
                                   R"("cancelled":0,"switches":0,"droppedKeys":0,"overflows":0,"queuePeak":0,"untrusted":"SECRET_MARKER",)"
                                   R"("routes":[{"backend":"uinput","acks":0,"sentOnly":0,"timeouts":0,"rejected":0,"uncertain":0,"cancelled":0,)"
                                   R"("medianUs":null,"p95Us":null,"sendMedianUs":null,"sendP95Us":null,"extra":"SECRET_MARKER"}]})");
+            if (study.isEmpty()) {
+                return QString::fromUtf8(base);
+            }
+            auto root = QJsonDocument::fromJson(base).object();
+            root.insert(QStringLiteral("postDelayStudy"), study);
+            return QString::fromUtf8(QJsonDocument(root).toJson(QJsonDocument::Compact));
         }
         bool ClearDiagnostics() {
             cleared = true;
@@ -97,6 +106,34 @@ void testSettingsStatus(SettingsBackend& backend, QObject& controller) {
     QFile file(path);
     check("export matches preview", file.open(QIODevice::ReadOnly) && file.readAll() == preview.toUtf8());
     check("clear diagnostics", backend.clearDiagnostics() && !backend.exportDiagnostics(url, preview));
+    const auto studyKey = QStringLiteral("postDelayStudy");
+    check("study omitted on older versions", !preview.contains(studyKey));
+    const QJsonObject totals{
+        {QStringLiteral("samples"), 0}, {QStringLiteral("postDelayMsTotal"), 12}, {QStringLiteral("proposedMsTotal"), 10},
+        {QStringLiteral("echoGapMsTotal"), 8}, {QStringLiteral("backspaceIntervalMsTotal"), 6}, {QStringLiteral("commitIntervalMsTotal"), 4},
+        {QStringLiteral("completionUsTotal"), 9000},
+    };
+    onBus([&] {
+        status->study = totals;
+        status->study.insert(QStringLiteral("extra"), QStringLiteral("SECRET_MARKER"));
+    });
+    const auto withStudy = backend.readDiagnostics();
+    check("only seven study counters", !withStudy.contains(QLatin1String("SECRET_MARKER")) &&
+              QJsonDocument::fromJson(withStudy.toUtf8()).object().value(studyKey).toObject() == totals);
+    for (const auto& key : totals.keys()) {
+        onBus([&] {
+            status->study = totals;
+            status->study.remove(key);
+        });
+        check("missing study counter preserves base preview", backend.readDiagnostics() == preview);
+    }
+    for (const auto& invalid : {QJsonValue(-1), QJsonValue(0.5), QJsonValue(false), QJsonValue(QStringLiteral("1")), QJsonValue(QJsonValue::Null)}) {
+        onBus([&] {
+            status->study = totals;
+            status->study.insert(QStringLiteral("samples"), invalid);
+        });
+        check("malformed study preserves base preview", backend.readDiagnostics() == preview);
+    }
     onBus([&] {
         check("clear reached service", status->cleared);
         status->fields.remove(flag);
