@@ -71,15 +71,22 @@ fcitx::DeliveryResult KbSender::submit(const KbMsg& msg) {
     // A Cancel belongs to the old connection. Never reconnect to cancel a
     // different client's request. SOCK_SEQPACKET rejects whole records.
     const bool cancel = msg.op == KbOp::Cancel;
+    int        error  = 0;
     for (int attempt = 0; attempt < 2; ++attempt) {
-        if (!fd_.isValid() && (cancel || !connectLocked())) {
-            return DeliveryResult::Rejected;
+        if (!fd_.isValid()) {
+            if (cancel) {
+                return DeliveryResult::Rejected;
+            }
+            if (!connectLocked()) {
+                LOTUS_ERROR("Cannot send key request since cannot connect to uinput server");
+                return DeliveryResult::Rejected;
+            }
         }
         const ssize_t written = ::send(fd_.get(), &msg, sizeof(msg), MSG_NOSIGNAL | MSG_DONTWAIT);
         if (std::cmp_equal(written, sizeof(msg))) {
             return DeliveryResult::Pending;
         }
-        const int error = errno;
+        error = errno;
         fd_.reset();
         if (written >= 0) {
             LOTUS_WARN("Incomplete keyboard packet, refusing to retry");
@@ -89,7 +96,7 @@ fcitx::DeliveryResult KbSender::submit(const KbMsg& msg) {
             break;
         }
     }
-    LOTUS_WARN("Failed to send keyboard request");
+    LOTUS_WARN("Failed to send key request: " + std::string(std::strerror(error)));
     return DeliveryResult::Rejected;
 }
 
