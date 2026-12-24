@@ -149,6 +149,21 @@ bool LotusDBusClient::isConnected() const {
     return connected_ && iface_ && iface_->isValid();
 }
 
+void LotusDBusClient::watchController(QDBusServiceWatcher& watcher) {
+    watcher.setConnection(QDBusConnection::sessionBus());
+    watcher.setWatchMode(QDBusServiceWatcher::WatchForOwnerChange);
+    watcher.addWatchedService(kService);
+}
+
+QVariant LotusDBusClient::controllerRunning() {
+    const auto bus = QDBusConnection::sessionBus();
+    if (!bus.isConnected() || !bus.interface()) {
+        return {};
+    }
+    const auto reply = bus.interface()->isServiceRegistered(kService);
+    return reply.isValid() ? QVariant(reply.value()) : QVariant();
+}
+
 bool LotusDBusClient::reconnect() {
     iface_.reset();
     connected_ = false;

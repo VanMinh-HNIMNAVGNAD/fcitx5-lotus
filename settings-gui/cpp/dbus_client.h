@@ -8,6 +8,7 @@
 #define LOTUS_SETTINGS_DBUS_CLIENT_H
 
 #include <QDBusInterface>
+#include <QDBusServiceWatcher>
 #include <QString>
 #include <QVariantList>
 #include <QVariantMap>
@@ -32,6 +33,11 @@ class LotusDBusClient {
     };
 
     LotusDBusClient();
+
+    /** @brief Monitor controller ownership without activating Fcitx. */
+    static void watchController(QDBusServiceWatcher& watcher);
+    /** @brief Return an invalid value when the bus itself is unavailable. */
+    [[nodiscard]] static QVariant controllerRunning();
 
     [[nodiscard]] bool isConnected() const;
     bool               reconnect();

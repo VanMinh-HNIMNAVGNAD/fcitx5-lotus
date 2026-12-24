@@ -29,6 +29,7 @@ namespace lotus {
  */
 class SettingsBackend : public QObject {
     Q_OBJECT
+    Q_PROPERTY(QVariantMap runtimeStatus READ runtimeStatus NOTIFY runtimeStatusChanged)
     Q_PROPERTY(bool fcitxOffline READ fcitxOffline NOTIFY stateChanged)
     Q_PROPERTY(bool hasUnsavedChanges READ hasUnsavedChanges NOTIFY stateChanged)
     Q_PROPERTY(bool hasValidationErrors READ hasValidationErrors NOTIFY stateChanged)
@@ -48,6 +49,11 @@ class SettingsBackend : public QObject {
     Q_DISABLE_COPY_MOVE(SettingsBackend)
     explicit SettingsBackend(I18nBridge* i18n = nullptr, QObject* parent = nullptr);
     ~SettingsBackend() override;
+
+    /** @brief Snapshot of observed state, separate from unsaved settings. */
+    [[nodiscard]] QVariantMap runtimeStatus() const;
+    /** @brief Recheck service availability without injecting keystrokes. */
+    Q_INVOKABLE void refreshStatus();
 
     [[nodiscard]] bool                           fcitxOffline() const;
     [[nodiscard]] bool                           hasUnsavedChanges() const;
@@ -111,6 +117,7 @@ class SettingsBackend : public QObject {
     Q_INVOKABLE [[nodiscard]] static QStringList prettyHotkeyParts(const QString& hotkeyStr);
 
   signals:
+    void runtimeStatusChanged();
     void stateChanged();
     void toastRequested(const QString& message);
     void interfaceLanguageChanged(bool vietnamese);
@@ -173,6 +180,8 @@ class SettingsBackend : public QObject {
 
     I18nBridge*                              i18n_ = nullptr;
     LotusDBusClient                          dbusClient_;
+    QDBusServiceWatcher                      controllerWatcher_;
+    QVariant                                 controllerRunning_;
 
     bool                                     fcitxOffline_        = true;
     bool                                     hasUnsavedChanges_   = false;

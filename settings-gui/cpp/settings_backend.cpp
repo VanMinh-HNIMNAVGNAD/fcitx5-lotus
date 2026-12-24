@@ -583,6 +583,11 @@ namespace {
 } // namespace
 
 SettingsBackend::SettingsBackend(I18nBridge* i18n, QObject* parent) : QObject(parent), i18n_(i18n) {
+    LotusDBusClient::watchController(controllerWatcher_);
+    connect(&controllerWatcher_, &QDBusServiceWatcher::serviceOwnerChanged, this,
+            [this](const QString&, const QString&, const QString&) { retryConnection(); });
+    connect(this, &SettingsBackend::stateChanged, this, &SettingsBackend::runtimeStatusChanged);
+    controllerRunning_ = LotusDBusClient::controllerRunning();
     scanDesktopEntries();
     applyLoadedConfig(dbusClient_.getConfig());
 }
@@ -610,6 +615,27 @@ QString SettingsBackend::translate(const QString& text) const {
         return i18n_->tr(text);
     }
     return I18nBridge::lookup(text);
+}
+
+QVariantMap SettingsBackend::runtimeStatus() const {
+    QVariantMap status;
+    if (controllerRunning_.isValid()) {
+        status.insert(QStringLiteral("fcitx"), controllerRunning_);
+    }
+    const auto session = qEnvironmentVariable("XDG_SESSION_TYPE").toLower();
+    if (session == QLatin1String("wayland") || (session.isEmpty() && !qEnvironmentVariableIsEmpty("WAYLAND_DISPLAY"))) {
+        status.insert(QStringLiteral("session"), QStringLiteral("Wayland"));
+    } else if (session == QLatin1String("x11") || (session.isEmpty() && !qEnvironmentVariableIsEmpty("DISPLAY"))) {
+        status.insert(QStringLiteral("session"), QStringLiteral("X11"));
+    }
+    if (!fcitxOffline_) {
+        status.insert(QStringLiteral("savedMode"), initialValues_.value(QStringLiteral("Mode")));
+    }
+    return status;
+}
+
+void SettingsBackend::refreshStatus() {
+    retryConnection();
 }
 
 bool SettingsBackend::fcitxOffline() const {
@@ -669,6 +695,7 @@ QVariantList SettingsBackend::bambooActions() const {
 }
 
 void SettingsBackend::retryConnection() {
+    controllerRunning_ = LotusDBusClient::controllerRunning();
     dbusClient_.reconnect();
     const LotusDBusClient::ConfigData cfg = dbusClient_.getConfig();
     if (!dbusClient_.isConnected() || !cfg.ok) {
