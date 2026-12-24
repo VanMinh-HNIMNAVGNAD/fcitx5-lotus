@@ -34,6 +34,7 @@
 #include "lotus-kb-sender.h"
 #include "lotus-runtime.h"
 #include "lotus-diagnostics.h"
+#include "lotus-auto-mode.h"
 #include "apphook/lotus-apphook-server.h"
 
 // Owned through shared/unique pointers, so the full types stay in the .cpp files.
@@ -284,6 +285,9 @@ namespace fcitx {
         lotusAppRules                                        appRulesTables_;
 
         KbSender                                             kbSender_;
+        /// @brief Resolve user overrides and capabilities without rewriting Mode or application rules.
+        LotusMode resolveMode(LotusState& state, const std::string& program, bool continuing);
+
         DeliveryRoute                                        lastRoute_ = DeliveryRoute::None;
         DeliveryDiagnostics                                  diagnostics_;
         LotusRuntime                                         runtime_;

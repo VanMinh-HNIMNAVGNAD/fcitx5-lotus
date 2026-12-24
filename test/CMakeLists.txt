@@ -216,6 +216,8 @@ add_lotus_headless_test(TARGET emoji_history_page_navigation SOURCES emoji-histo
 add_lotus_headless_test(TARGET emoji_search_history SOURCES emoji-search-history.cpp LABELS "unit;emoji")
 add_lotus_headless_test(TARGET emoji_history_unit SOURCES emoji-history-unit.cpp LABELS "unit;emoji")
 add_lotus_headless_test(TARGET kb_sender SOURCES kb-sender.cpp LABELS "unit;socket" USES_KB_SOCKET)
+add_lotus_headless_test(TARGET auto_mode SOURCES auto-mode.cpp LABELS "unit;auto")
+add_lotus_headless_test(TARGET auto_context SOURCES auto-context.cpp LABELS "integration;auto;focus" USES_KB_SOCKET)
 add_lotus_headless_test(TARGET delivery_benchmark SOURCES delivery-benchmark.cpp LABELS "integration;benchmark" USES_KB_SOCKET)
 set_tests_properties(delivery_benchmark PROPERTIES TIMEOUT 120)
 add_lotus_headless_test(TARGET delivery_diagnostics SOURCES delivery-diagnostics.cpp LABELS "unit;diagnostics")
