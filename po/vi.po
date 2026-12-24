@@ -1345,3 +1345,51 @@ msgstr "Đang ghép"
 
 msgid "Committed"
 msgstr "Đã chốt"
+
+msgid "Overview"
+msgstr "Tổng quan"
+
+msgid "No data yet"
+msgstr "Chưa có dữ liệu"
+
+msgid "Unavailable"
+msgstr "Không khả dụng"
+
+msgid "Available"
+msgstr "Khả dụng"
+
+msgid "Session"
+msgstr "Phiên làm việc"
+
+msgid "Refresh"
+msgstr "Làm mới"
+
+msgid "Running"
+msgstr "Đang chạy"
+
+msgid "Stopped"
+msgstr "Đã dừng"
+
+msgid "Lotus addon"
+msgstr "Tiện ích Lotus"
+
+msgid "Display session"
+msgstr "Phiên đồ họa"
+
+msgid "Text replacement"
+msgstr "Thay chữ"
+
+msgid "Selected mode"
+msgstr "Chế độ đã chọn"
+
+msgid "Automatic"
+msgstr "Tự động"
+
+msgid "Active mode"
+msgstr "Chế độ đang dùng"
+
+msgid "Last replacement method"
+msgstr "Cơ chế thay chữ gần nhất"
+
+msgid "Used for the last replacement"
+msgstr "Đã dùng ở lần thay chữ gần nhất"

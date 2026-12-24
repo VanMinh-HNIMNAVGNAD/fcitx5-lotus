@@ -1006,7 +1006,7 @@ Window {
             }
         }
         check("QML Main.qml compiles from qrc", component.isReady());
-        for (const auto* page : {"TypingPage", "BackupPage", "AboutPage"}) {
+        for (const auto* page : {"OverviewPage", "TypingPage", "BackupPage", "AboutPage"}) {
             QQmlComponent child(&engine, QUrl(QStringLiteral("qrc:/lotus/qml/pages/%1.qml").arg(QLatin1String(page))));
             if (!child.isReady()) {
                 qWarning() << child.errorString();
@@ -1051,6 +1051,11 @@ int main(int argc, char* argv[]) {
         SettingsBackend backend(&i18n);
         check("SettingsBackend starts offline when org.fcitx.Fcitx5 is absent", backend.fcitxOffline());
 
+        check("stopped Fcitx is distinct from unknown delivery",
+              backend.runtimeStatus().contains(QStringLiteral("fcitx")) && !backend.runtimeStatus().value(QStringLiteral("fcitx")).toBool() &&
+                  !backend.runtimeStatus().contains(QStringLiteral("backend")));
+        backend.addWord(QStringLiteral("offlinedraft"));
+
         const MockServerRunner mockServer(dbusDaemon.address());
         if (!check("mock Fcitx5 D-Bus server registered", mockServer.valid() && mockServer.controller() != nullptr)) {
             return 1;
@@ -1058,6 +1063,15 @@ int main(int argc, char* argv[]) {
         backend.retryConnection();
         check("retryConnection brings backend online", !backend.fcitxOffline());
 
+        check("offline draft survives startup", !backend.filterWords(QStringLiteral("offlinedraft"), 1).isEmpty());
+        backend.cancelAll();
+        backend.setValue(QStringLiteral("Mode"), QStringLiteral("Uinput (Smooth)"));
+        backend.refreshStatus();
+        check("refresh preserves draft without reporting it as saved",
+              backend.runtimeStatus().value(QStringLiteral("fcitx")).toBool() && !backend.runtimeStatus().contains(QStringLiteral("uinputAvailable")) &&
+                  backend.runtimeStatus().value(QStringLiteral("savedMode")).toString() == QLatin1String("Preedit") &&
+                  backend.values().value(QStringLiteral("Mode")).toString() == QLatin1String("Uinput (Smooth)") && backend.hasUnsavedChanges());
+        backend.cancelAll();
         ThemeBridge themeBridge;
         testQmlLoadsFromQrc(i18n, themeBridge, backend);
         testOverlayDialogLayer(i18n, themeBridge, backend);

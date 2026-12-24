@@ -1316,3 +1316,51 @@ msgstr ""
 
 msgid "Committed"
 msgstr ""
+
+msgid "Overview"
+msgstr ""
+
+msgid "No data yet"
+msgstr ""
+
+msgid "Unavailable"
+msgstr ""
+
+msgid "Available"
+msgstr ""
+
+msgid "Session"
+msgstr ""
+
+msgid "Refresh"
+msgstr ""
+
+msgid "Running"
+msgstr ""
+
+msgid "Stopped"
+msgstr ""
+
+msgid "Lotus addon"
+msgstr ""
+
+msgid "Display session"
+msgstr ""
+
+msgid "Text replacement"
+msgstr ""
+
+msgid "Selected mode"
+msgstr ""
+
+msgid "Automatic"
+msgstr ""
+
+msgid "Active mode"
+msgstr ""
+
+msgid "Last replacement method"
+msgstr ""
+
+msgid "Used for the last replacement"
+msgstr ""

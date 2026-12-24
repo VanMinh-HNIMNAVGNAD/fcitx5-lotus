@@ -25,6 +25,7 @@ ApplicationWindow {
     property bool _forceClose: false
 
     readonly property var pagesModel: [
+        { id: "overview", title: I18n.tr("Overview"), icon: "view-grid-symbolic", source: "pages/OverviewPage.qml" },
         { id: "general", title: I18n.tr("General"), icon: "preferences-system-symbolic", source: "pages/GeneralPage.qml" },
         { id: "typing", title: I18n.tr("Typing"), icon: "accessories-character-map-symbolic", source: "pages/TypingPage.qml" },
         { id: "shortcuts", title: I18n.tr("Shortcuts"), icon: "preferences-desktop-keyboard-shortcuts-symbolic", source: "pages/ShortcutsPage.qml" },
