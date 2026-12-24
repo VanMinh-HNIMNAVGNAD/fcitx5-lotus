@@ -542,6 +542,30 @@ msgstr ""
 msgid "Preview statistics"
 msgstr ""
 
+#: settings-gui/qml/pages/GeneralPage.qml
+msgid "Automatic typing mode"
+msgstr ""
+
+#: settings-gui/qml/pages/GeneralPage.qml
+msgid "Experimental. Choose a mode for each input field. Your app rules take priority."
+msgstr ""
+
+#: settings-gui/qml/pages/GeneralPage.qml
+msgid "Remember stable modes for this session"
+msgstr ""
+
+#: settings-gui/qml/pages/GeneralPage.qml
+msgid "With automatic mode on, skip a delivery method after two failures. Choose Default Typing in the app menu to remove the pin and retry."
+msgstr ""
+
+#: settings-gui/qml/pages/GeneralPage.qml
+msgid "Compare post delays without applying changes"
+msgstr ""
+
+#: settings-gui/qml/pages/GeneralPage.qml
+msgid "Experimental. View the comparison in About. Turn this off or clear session statistics to erase the measurements."
+msgstr ""
+
 #: settings-gui/qml/pages/AboutPage.qml:112
 #: settings-gui/qml/pages/AboutPage.qml:290
 msgid "Export Debug Information"

@@ -555,6 +555,30 @@ msgstr "%1 lần thay chữ · %2 lần thiếu phản hồi · %3 phím bị b�
 msgid "Preview statistics"
 msgstr "Xem trước thống kê"
 
+#: settings-gui/qml/pages/GeneralPage.qml
+msgid "Automatic typing mode"
+msgstr "Tự chọn chế độ gõ"
+
+#: settings-gui/qml/pages/GeneralPage.qml
+msgid "Experimental. Choose a mode for each input field. Your app rules take priority."
+msgstr "Thử nghiệm. Lotus chọn chế độ cho từng ô nhập và ưu tiên quy tắc bạn đã đặt cho ứng dụng."
+
+#: settings-gui/qml/pages/GeneralPage.qml
+msgid "Remember stable modes for this session"
+msgstr "Ghi nhớ chế độ ổn định trong phiên này"
+
+#: settings-gui/qml/pages/GeneralPage.qml
+msgid "With automatic mode on, skip a delivery method after two failures. Choose Default Typing in the app menu to remove the pin and retry."
+msgstr "Khi bật chế độ tự chọn, Lotus bỏ qua cách gửi phím sau hai lần lỗi. Chọn Chế độ gõ mặc định trong menu ứng dụng để bỏ ghim và thử lại."
+
+#: settings-gui/qml/pages/GeneralPage.qml
+msgid "Compare post delays without applying changes"
+msgstr "So sánh độ trễ sau khi xóa mà không áp dụng thay đổi"
+
+#: settings-gui/qml/pages/GeneralPage.qml
+msgid "Experimental. View the comparison in About. Turn this off or clear session statistics to erase the measurements."
+msgstr "Thử nghiệm. Xem kết quả trong mục Giới thiệu. Tắt tùy chọn này hoặc xóa thống kê phiên để xóa các số đo."
+
 #: settings-gui/qml/pages/AboutPage.qml:112
 #: settings-gui/qml/pages/AboutPage.qml:290
 msgid "Export Debug Information"
