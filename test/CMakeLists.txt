@@ -260,6 +260,7 @@ if(BUILD_QML_SETTING)
 
     add_executable(qml_settings_test
         qml-settings-test.cpp
+        upgrade-711.cpp
         ${PROJECT_SOURCE_DIR}/settings-gui/lotus_settings.qrc
         ${PROJECT_SOURCE_DIR}/settings-gui/cpp/settings_backend.cpp
         ${PROJECT_SOURCE_DIR}/settings-gui/cpp/typing_preview.cpp
@@ -275,6 +276,7 @@ if(BUILD_QML_SETTING)
         ${PROJECT_SOURCE_DIR}/common
     )
     target_compile_definitions(qml_settings_test PRIVATE
+        LOTUS_UPGRADE_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/upgrade-711.json"
         LOTUS_VERSION="${PROJECT_VERSION}"
         DICTIONARY_PATH="${PROJECT_SOURCE_DIR}/data/dictionaries/vietnamese.cm.dict"
         LOTUS_TEST_DBUS_CONFIG="${CMAKE_CURRENT_SOURCE_DIR}/dbus-session.conf"

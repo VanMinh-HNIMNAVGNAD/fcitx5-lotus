@@ -55,6 +55,8 @@
 #include <string_view>
 #include <utility>
 
+void testUpgrade711(I18nBridge& i18n, const QString& dir);
+
 namespace {
 
     bool check(const char* name, bool condition, const std::source_location& location = std::source_location::current()) {
@@ -1089,6 +1091,7 @@ int main(int argc, char* argv[]) {
 
         testBackupFailures(backend, mockServer.controller(), tempDir.path());
         testInterfaceLanguageLocale(backend);
+        testUpgrade711(i18n, tempDir.path());
 
         return checkExitCode("qml settings test: all checks passed");
     } catch (const std::exception& error) {
