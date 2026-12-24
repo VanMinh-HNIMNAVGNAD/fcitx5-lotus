@@ -1465,3 +1465,33 @@ msgstr "Macro có tiền tố dấu chấm phẩy"
 
 msgid "Expand keys such as ;mail at the start of a word."
 msgstr "Mở rộng các khóa như ;mail ở đầu từ."
+
+msgid "Manual selection"
+msgstr "Người dùng chọn thủ công"
+
+msgid "The requested input method is unavailable."
+msgstr "Phương thức nhập đã chọn không khả dụng."
+
+msgid "Waiting for the current word or replacement to finish."
+msgstr "Đang chờ kết thúc từ hoặc hoàn tất thay chữ."
+
+msgid "Previously stable in this session"
+msgstr "Chế độ đã hoạt động ổn định trong phiên này"
+
+msgid "The application supports preedit."
+msgstr "Ứng dụng hỗ trợ hiển thị từ đang ghép."
+
+msgid "The application supports surrounding text."
+msgstr "Ứng dụng hỗ trợ đọc văn bản quanh con trỏ."
+
+msgid "Verified delivery method"
+msgstr "Cơ chế gửi đã được xác minh"
+
+msgid "Preedit in the input panel"
+msgstr "Ghép từ trong bảng nhập liệu"
+
+msgid "Keys pass through unchanged."
+msgstr "Phím được chuyển tiếp nguyên trạng."
+
+msgid "Mode selection reason"
+msgstr "Lý do chọn chế độ"

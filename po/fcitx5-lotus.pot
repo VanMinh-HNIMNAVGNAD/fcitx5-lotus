@@ -1436,3 +1436,33 @@ msgstr ""
 
 msgid "Expand keys such as ;mail at the start of a word."
 msgstr ""
+
+msgid "Manual selection"
+msgstr ""
+
+msgid "The requested input method is unavailable."
+msgstr ""
+
+msgid "Waiting for the current word or replacement to finish."
+msgstr ""
+
+msgid "Previously stable in this session"
+msgstr ""
+
+msgid "The application supports preedit."
+msgstr ""
+
+msgid "The application supports surrounding text."
+msgstr ""
+
+msgid "Verified delivery method"
+msgstr ""
+
+msgid "Preedit in the input panel"
+msgstr ""
+
+msgid "Keys pass through unchanged."
+msgstr ""
+
+msgid "Mode selection reason"
+msgstr ""
